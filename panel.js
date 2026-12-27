@@ -1,4 +1,5 @@
-import {sync} from './auth.js?v=hub6';
+import {wardrobe,dress,clearDraft} from './wardrobe.js?v=art7';
+import {sync} from './auth.js?v=art7';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -201,13 +202,13 @@ function empty(text){
 }
 function collections(d){
  const menu=node('div','subnav'), body=node('div','collectionBody');
- const sections=[skins,hero=>hero?cries(hero):empty(t('Личные кричалки пока не загружены.','No battle cries loaded yet.')),titles];
+ const sections=[skins,hero=>hero?cries(hero):empty(t('Личные кричалки пока не загружены.','No battle cries loaded yet.')),titles,hero=>wardrobe(hero,user,lang)];
  function choose(i){
    collection=i;
    Array.from(menu.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
    body.replaceChildren(...sections[i](d));
  }
- t(['Рамки','Кричалки','Титулы'],['Frames','Battle cries','Titles']).forEach((v,i)=>menu.append(button(v,()=>choose(i))));
+ t(['Рамки в игре','Кричалки','Титулы','Фоны и эффекты'],['In-game frames','Battle cries','Titles','Backgrounds & effects']).forEach((v,i)=>menu.append(button(v,()=>choose(i))));
  choose(collection);
  return [menu,body];
 }
@@ -227,7 +228,8 @@ function view(){
  const heading=withKids('div','identity',node('small','',state.profile+'  /  '+d.role),node('h2','',d.hero),
    node('span','',[d.title,d.clan,d.kingdom].filter(Boolean).join('  ·  ')));
  const right=withKids('div','assets',pair(t('Уровень класса','Class level'),num(d.level)),pair(t('Золото','Gold'),num(d.gold)));
- out.append(withKids('section','hero',heading,right));
+ const banner=withKids('section','hero',heading,right);
+ dress(banner,user);out.append(banner);
  }
  const tabs=node('div','tabs');
  const body=node('div','pageBody');
@@ -294,6 +296,9 @@ function display(render=true){
  };
  const notice=error||(busy?phase:state.status);
  const notes=[messages[notice]||messages.failed];
+ if(recheck&&!busy){
+   notes[0]=t('Ответ задержался. Через 12 секунд кабинет сам проверит, обновились ли данные.','The response was delayed. Your profile will check for updates in 12 seconds.');
+ }
  if(state.data&&notice==='success'){
    notes[0]=t('Синхронизация завершена','Sync complete')+' · '+state.data.hero+' · '+state.profile+' · '+date(state.updated);
  }
@@ -308,8 +313,9 @@ function display(render=true){
 
  updateButton();if(render)view();
 }
-let onExpiry;
-async function load(op,chosen='',initial){
+let onExpiry,recheck;
+async function load(op,chosen='',initial,once=false){
+ clearTimeout(recheck);recheck=null;
  if(busy||!user)return;
  const stamp=session;
  pickId=op==='pick'?chosen.id:null;
@@ -320,7 +326,7 @@ async function load(op,chosen='',initial){
  };
  busy=true;error='';phase=op==='read'?'loading':'sending';display();
  try{
-   let result=initial??await sync(op,chosen,again);
+   let result=initial??await sync(op,chosen,again,once);
    if(stamp!==session)return;
    received(result);
    if(result.status==='pending'){
@@ -365,12 +371,22 @@ async function load(op,chosen='',initial){
      error=['badReply','server','limited','unconfirmed','invalid','access'].includes(e.message)?e.message:'network';
      state.canPick=false;
      link='unknown';
+     // The game can finish even if the last response never reaches this tab.
+     // One delayed read, cancelled by a new action or a change of account.
+     if(!once&&navigator.onLine&&['network','server','badReply','unconfirmed'].includes(error)){
+       recheck=setTimeout(()=>{
+         recheck=null;
+         if(session!==stamp||busy)return;
+         if(navigator.onLine)load('read',op==='read'?chosen:'',undefined,true);
+         else display(false);
+       },12000);
+     }
    }
  }finally{if(stamp===session){busy=false;pickId=null;display()}}
 }
 export function localize(value){lang=value;display()}
 export function connect(account,expired,initial){
- ++session;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
+ ++session;clearDraft();clearTimeout(recheck);recheck=null;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
  user=account;onExpiry=expired;state={};busy=false;page=3;collection=0;cooldown=0;error='';
  clearInterval(pulse);
  document.body.classList.toggle('signed',!!user);

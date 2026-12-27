@@ -1,4 +1,4 @@
-import { CLIENT_ID, BASE, API_KEY } from './config.js?v=hub6';
+import { CLIENT_ID, BASE, API_KEY } from './config.js?v=art7';
 
 const ROOT='https://xjonikx.github.io/BLTHub/';
 const OAUTH='https://id.twitch.tv/oauth2/';
@@ -103,7 +103,7 @@ function rpc(session,op,chosen=''){
   return request(BASE+'/rest/v1/rpc/hub_panel',{method:'POST',
     headers:{apikey:API_KEY,'Content-Type':'application/json'},body:JSON.stringify({ticket:session,op,chosen})},7500);
 }
-export async function sync(op,chosen,notify){
+export async function sync(op,chosen,notify,once=false){
   const s=current;
   if(!s)fail('expired');
   const valid=()=>current===s;
@@ -130,7 +130,8 @@ export async function sync(op,chosen,notify){
       data=await recover(()=>get('poll',''),valid,notify);
       if(data.status==='done'&&data.updated===chosen.revision)fail('unconfirmed');
     }
-  }else data=await recover(()=>get(op,key),valid,notify);
+  }else if(once&&op==='read')data=await get(op,key);
+  else data=await recover(()=>get(op,key),valid,notify);
   if(!valid())fail('cancelled');
   if(data.status==='expired'||data.status==='closed')fail('expired');
   return data;

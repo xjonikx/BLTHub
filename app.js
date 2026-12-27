@@ -1,5 +1,5 @@
-import {connect,localize} from './panel.js?v=hub6';
-import * as auth from './auth.js?v=hub6';
+import {connect,localize} from './panel.js?v=art7';
+import * as auth from './auth.js?v=art7';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
 const words = {
