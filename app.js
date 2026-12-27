@@ -1,5 +1,5 @@
-import {connect,localize,visit} from './panel.js?v=hall10';
-import * as auth from './auth.js?v=hall10';
+import {connect,localize,visit} from './panel.js?v=hall11';
+import * as auth from './auth.js?v=hall11';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
 const words = {
@@ -12,7 +12,7 @@ const words = {
       'BLT Hub — личный кабинет зрителя Bannerlord Twitch. Войди с учётной записью из чата и нажми «Синхронизировать», когда ведущий загрузит кампанию.'
     ],
     privacyBody:[
-      'После синхронизации игры профиль открыт по нику Twitch. На сайте видны имя героя, класс, уровень, титул, игровая статистика, достижения и коллекция. В рейтинге богатства виден текущий запас золота. В рейтинге донатов показано игровое золото за прямые донаты. Суммы платежей и сообщения не публикуются.',
+      'После синхронизации игры профиль открыт по нику Twitch. На сайте видны имя героя, класс, уровень, титул, игровая статистика, достижения и коллекция. В рейтинге богатства виден текущий запас золота. В топ-10 DonationAlerts видна общая сумма неанонимных донатов в рублях за кампанию. BLT сопоставляет имя отправителя с ником владельца героя. Отдельные платежи и сообщения не показываются.',
       'Для входа BLT Hub получает твой идентификатор, имя и аватар Twitch. Доступ к чату, личным сообщениям и почте не требуется.',
       'Для проверки входа токен Twitch передаётся серверу BLT Hub. По кнопке синхронизации сохраняются последние данные героя для твоего Twitch ID в каждом профиле. Они доступны и после выхода из игры. При выборе рамки игра проверяет доступ и сохраняет твой выбор. Вкладка хранит временный ключ BLT Hub до выхода или окончания сеанса. Обновление страницы сохраняет вход.'
     ],
@@ -31,7 +31,7 @@ const words = {
       'BLT Hub is your viewer profile for Bannerlord Twitch. Sign in with the Twitch account you use in chat, then click Sync when the streamer loads the campaign.'
     ],
     privacyBody:[
-      'After game sync your hero name, title, class, level, stats, achievements and collection are public under your Twitch login. The wealth leaderboard shows current gold balances. The donations leaderboard shows in-game gold from direct donations. Payment amounts and messages stay private.',
+      'After game sync your hero name, title, class, level, stats, achievements and collection are public under your Twitch login. The wealth leaderboard shows current gold balances. The DonationAlerts top 10 shows each ranked player’s total non-anonymous RUB donations in this campaign. BLT matches the donor name to the hero owner’s login. Individual transactions and messages stay private.',
       'BLT Hub uses your Twitch ID, display name and avatar. It does not request access to chat, whispers or email.',
       'BLT Hub verifies your Twitch token on the server. Sync saves the latest hero data for your Twitch ID in each profile, even when the game closes. The game verifies and saves your frame choice. A temporary BLT Hub key in this tab keeps you signed in across reloads until you sign out or the session expires.'
     ],
@@ -51,7 +51,7 @@ function setting(key,value) {
   } catch { return null; }
 }
 let lang = setting('lang') || (navigator.language.startsWith('ru')?'ru':'en');
-import {directory,population} from './directory.js?v=hall10';
+import {directory,population} from './directory.js?v=hall11';
 const tab=new URLSearchParams(location.search).get('page');
 const browse=['guide','classes','leaders'].includes(tab);
 let account, message = '';

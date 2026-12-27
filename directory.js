@@ -1,6 +1,6 @@
-import {sync} from './auth.js?v=hall10';
-import {soon} from './guide.js?v=hall10';
-import {BASE,API_KEY} from './config.js?v=hall10';
+import {sync} from './auth.js?v=hall11';
+import {soon} from './guide.js?v=hall11';
+import {BASE,API_KEY} from './config.js?v=hall11';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){
  const n=document.createElement(tag);n.className=cls;if(text!=null)n.textContent=text;return n;
@@ -47,14 +47,16 @@ function ladder(data,lang,t){
  function show(step=0){
   sel.selectedIndex=(sel.selectedIndex+step+keys.length)%keys.length;
   url.searchParams.set('metric',sel.value);history.replaceState(null,'',url);
-  const score=sel.value==='gold'?t('Золото','Gold'):sel.value==='donations'?t('Золото за донаты','Donation gold'):t('Результат','Score');
-  const rows=data.boards[sel.value]||[];
+  const score=sel.value==='gold'?t('Золото','Gold'):sel.value==='donations'?'DonationAlerts':t('Результат','Score');
+  const money=sel.value==='donations';
+  const rows=data.boards[money?'donationKopecks':sel.value]||[];
+  const format=money?new Intl.NumberFormat(lang,{style:'currency',currency:'RUB'}):new Intl.NumberFormat(lang);
   list.replaceChildren();
   const head=el('div','rank columns');
   head.append(el('b','','#'),el('span','',t('Персонаж','Character')),el('strong','',score));
   list.append(head);
-  rows.slice(0,10).forEach((v,i)=>list.append(entry(v,i+1,Number(v.score).toLocaleString(lang))));
-  if(!rows.length)list.append(el('p','empty',sel.value==='donations'?t('В кампании пока нет начислений за прямые донаты.','No direct donation gold recorded in this campaign.'):t('Пока нет результатов','No results yet')));
+  rows.slice(0,10).forEach((v,i)=>list.append(entry(v,i+1,format.format(money?v.score/100:v.score))));
+  if(!rows.length)list.append(el('p','empty',sel.value==='donations'?t('В кампании пока нет учтённых донатов в рублях.','No RUB donations recorded in this campaign yet.'):t('Пока нет результатов','No results yet')));
  }
  controls.append(arrow(-1,t('Предыдущий рейтинг','Previous leaderboard'),show),sel,arrow(1,t('Следующий рейтинг','Next leaderboard'),show));
  controls.onkeydown=e=>{

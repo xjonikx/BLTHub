@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=hall10';
-import {sync,design,lookup,watch} from './auth.js?v=hall10';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=hall11';
+import {sync,design,lookup,watch} from './auth.js?v=hall11';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -73,7 +73,13 @@ function describe(d,personal=true){
  if(personal){
    groups.append(withKids('section','record',node('h3','',t('Свита','Retinue')),pair(t('В строю','Active'),num(d.retinue)),pair(t('Резерв','Reserve'),num(d.reserve))));
    const support=withKids('section','record',node('h3','',t('Донаты','Donations')));
-   if(d.support) support.append(pair(t('Прямые начисления','Direct credits'),num(d.support.count)),pair(t('Получено золота','Gold received'),num(d.support.gold)),node('small','',t('С начала учёта в кампании','Since tracking began in this campaign')));
+   if(d.support){
+    const money=d.support.kopecks;
+    support.append(pair('DonationAlerts',Number.isSafeInteger(money)?new Intl.NumberFormat(lang,{style:'currency',currency:'RUB'}).format(money/100):'—'),
+     pair(t('Прямые начисления','Direct credits'),num(d.support.count)),
+     pair(t('Получено золота','Gold received'),num(d.support.gold)),
+     node('small','',money==null?t('Обнови данные героя','Sync your character'):t('С начала учёта в кампании','Since tracking began in this campaign')));
+   }
    else support.append(node('p','note',t('Синхронизируй героя для обновления.','Sync your hero to update.')));
    groups.append(support);
  }
