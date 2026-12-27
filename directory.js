@@ -1,4 +1,6 @@
-import {BASE,API_KEY} from './config.js?v=hall9';
+import {sync} from './auth.js?v=hall10';
+import {soon} from './guide.js?v=hall10';
+import {BASE,API_KEY} from './config.js?v=hall10';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){
  const n=document.createElement(tag);n.className=cls;if(text!=null)n.textContent=text;return n;
@@ -17,81 +19,102 @@ export async function population(){
  catch{box.querySelector('b').textContent='—';box.hidden=false}
 }
 const boards={
+ donations:['Донаты','Donations'],
  TotalKills:['Убийства','Kills'],Battles:['Сражения','Battles'],TotalHeroKills:['Победы над героями','Hero kills'],
  TotalTournamentFinalWins:['Чемпионства','Tournament wins'],TotalViewerKills:['Победы над зрителями','Viewer kills'],
  TotalBowKills:['Убийства из лука','Bow kills'],awards:['Достижения','Achievements'],unlocked:['Коллекция','Collection']
 };
-let run=0,category='commands';
-export async function directory(tab,lang,title){
- const ticket=++run,host=$('#visitor'),ru=lang==='ru',t=(a,b)=>ru?a:b;
+let run=0;
+function arrow(step,title,go){
+ const b=el('button','turn',step<0?'‹':'›');
+ b.setAttribute('aria-label',title);b.onclick=()=>go(step);return b;
+}
+function entry(v,place,score){
+ const link=el('a','rank'),name=el('span','',v.hero);
+ name.append(el('small','','@'+v.login));
+ link.append(el('b','',place),name,el('strong','',score));
+ link.href='/BLTHub/@'+encodeURIComponent(v.login);
+ return link;
+}
+function ladder(data,lang,t){
+ const box=el('section','standings'),controls=el('div','switcher');
+ const keys=Object.keys(boards),sel=el('select'),list=el('div','ranking');
+ sel.setAttribute('aria-label',t('Рейтинг','Leaderboard'));
+ list.setAttribute('aria-live','polite');
+ keys.forEach(key=>sel.add(new Option(t(...boards[key]),key)));
+ const url=new URL(location),key=url.searchParams.get('metric');
+ if(keys.includes(key))sel.value=key;
+ function show(step=0){
+  sel.selectedIndex=(sel.selectedIndex+step+keys.length)%keys.length;
+  url.searchParams.set('metric',sel.value);history.replaceState(null,'',url);
+  const gold=sel.value==='donations',rows=data.boards[sel.value]||[];
+  list.replaceChildren();
+  const head=el('div','rank columns');
+  head.append(el('b','','#'),el('span','',t('Персонаж','Character')),el('strong','',gold?t('Золото за донаты','Donation gold'):t('Результат','Score')));
+  list.append(head);
+  rows.slice(0,10).forEach((v,i)=>list.append(entry(v,i+1,Number(v.score).toLocaleString(lang))));
+  if(!rows.length)list.append(el('p','empty',gold?t('В кампании пока нет начислений за прямые донаты.','No direct donation gold recorded in this campaign.'):t('Пока нет результатов','No results yet')));
+ }
+ controls.append(arrow(-1,t('Предыдущий рейтинг','Previous leaderboard'),show),sel,arrow(1,t('Следующий рейтинг','Next leaderboard'),show));
+ controls.onkeydown=e=>{
+  if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();show(e.key==='ArrowLeft'?-1:1)}
+ };
+ sel.onchange=()=>show();box.append(controls,list);show();return box;
+}
+function roster(body,token,t,expire){
+ const input=el('input'),tools=el('div','bookTools'),list=el('div','ranking'),pager=el('div','switcher');
+ const url=new URL(location);
+ let page=Math.max(0,Math.min(10000,parseInt(url.searchParams.get('p'),10)||0)),request=0,timer;
+ input.type='search';input.maxLength=60;input.value=(url.searchParams.get('q')||'').slice(0,60);
+ input.placeholder=t('Имя героя или ник Twitch','Hero name or Twitch login');
+ input.setAttribute('aria-label',input.placeholder);
+ const count=el('span','note'),box=el('div','standings');
+ tools.append(input,count);box.append(tools,list,pager);body.append(box);
+ function move(n){page+=n;load()}
+ async function load(){
+  const id=++request,query=input.value.trim().replace(/^@/,'');
+  pager.hidden=true;list.textContent=t('Загрузка…','Loading…');count.textContent='';
+  try{
+   const data=await sync('players',JSON.stringify({query,page}));
+   if(token!==run||id!==request)return;
+   if(data.status!=='players')throw Error();
+   const pages=Math.ceil(data.count/8);
+   if(page>=pages && page>0){page=0;return load()}
+   if(query)url.searchParams.set('q',query);else url.searchParams.delete('q');
+   if(page)url.searchParams.set('p',page);else url.searchParams.delete('p');
+   history.replaceState(null,'',url);
+   count.textContent=t('Найдено ','Found ')+data.count;
+   list.replaceChildren(...data.players.map((v,i)=>entry(v,8*page+i+1,v.role||'')));
+   if(!data.count)list.append(el('p','empty',t('Герои не найдены','No characters found')));
+   const prev=arrow(-1,t('Назад','Back'),move),next=arrow(1,t('Далее','Next'),move);
+   prev.disabled=!page;next.disabled=page+1>=pages;
+   pager.replaceChildren(prev,el('span','',page+1+' / '+pages),next);pager.hidden=pages<=1;
+  }catch(e){
+   if(id!==request||token!==run)return;
+   if(e.message==='expired')return expire();
+   const retry=el('button','choose',t('Повторить загрузку','Retry'));
+   retry.onclick=load;list.replaceChildren(retry);
+  }
+ }
+ input.oninput=()=>{clearTimeout(timer);request++;page=0;pager.hidden=true;timer=setTimeout(load,300)};
+ load();
+}
+export async function directory(tab,lang,title,expire){
+ const token=++run,host=$('#visitor'),t=(a,b)=>lang==='ru'?a:b;
  document.title=title+' · BLT Hub';host.hidden=false;
- const page=el('div','pageBody libraryPage'),head=el('div','lookHead');
+ const page=el('div','pageBody libraryPage'),head=el('div','lookHead'),body=el('div','book');
  head.append(el('h2','',title));
- const body=el('div','book');
  page.append(head,body);host.replaceChildren(page);
  $('.library a[href$="='+tab+'"]')?.setAttribute('aria-current','page');
+ if(tab==='players')return roster(body,token,t,expire);
+ if(tab!=='leaders'){body.append(el('p','empty',soon[lang]));return}
+ body.textContent=t('Загрузка…','Loading…');
  try{
-  if(tab==='leaders'){
-   body.textContent=t('Загрузка…','Loading…');
-   const data=await rankings();if(ticket!==run)return;
-   head.append(el('small','',data.slot||''));
-   const wrap=el('div','tiles');
-   for(const [key,names] of Object.entries(boards)){
-    const card=el('section','record ladder');
-    card.append(el('h3','',t(...names)),el('small','','TOP 10'));
-    const entries=data.boards[key]||[];
-    if(!entries.length)card.append(el('p','note',t('Пока нет результатов','No results yet')));
-    entries.forEach((v,i)=>{
-     const link=el('a','rank'),name=el('span','',v.hero);
-     name.append(el('small','','@'+v.login));
-     link.append(el('b','',i+1),name,el('strong','',Number(v.score).toLocaleString(lang)));
-     link.href='/BLTHub/@'+encodeURIComponent(v.login);card.append(link);
-    });
-    wrap.append(card);
-   }
-   body.replaceChildren(wrap);return;
-  }
-  const {default:content}=await import('./guide.js?v=hall9');
-  if(ticket!==run)return;
-  head.append(el('small','','TAOM'));
-  if(tab==='classes'){
-   const grid=el('div','classGrid');
-   const ids=['infantry','archer','heavyarcher','crossbow','heavycrossbow','cavalry','camelry','horsearcher','camelarcher','skirmisher','berserker','looter'];
-   const english=['Infantry','Archer','Heavy Archer','Crossbowman','Heavy Crossbowman','Cavalry','Camel Cavalry','Horse Archer','Camel Archer','Skirmisher','Berserker','Looter'];
-   const labels={'Формирование':'Formation','Снаряжение':'Equipment','Верховое':'Mount','Пассивная сила':'Passive powers','Активная сила':'Active power'};
-   content.classes.forEach(([name,rows],i)=>{
-    const card=el('details','classCard'),summary=el('summary'),img=el('img');
-    img.src='assets/collection/small/'+ids[i]+'.webp';img.alt='';
-    summary.append(img,el('strong','',t(name[0].toUpperCase()+name.slice(1),english[i])));card.append(summary);
-    for(const [key,...values] of rows){
-     card.append(el('h4','',t(key,labels[key]||key)));
-     for(const line of values)card.append(el('p','',line));
-    }
-    grid.append(card);
-   });
-   body.append(grid);return;
-  }
-  const nav=el('div','bookTools'),list=el('div','manual'),input=el('input');
-  input.type='search';input.placeholder=t('Поиск по названию или описанию','Search names or descriptions');
-  input.setAttribute('aria-label',input.placeholder);
-  const buttons=['commands','rewards'].map((key,i)=>{
-   const b=el('button','choose',t(['Команды','Награды'][i],['Commands','Rewards'][i])+' · '+content[key].length);
-   b.onclick=()=>{category=key;input.value='';show()};return b;
-  });
-  function show(){
-   buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String((category==='commands')===(i===0))));
-   const q=input.value.trim().toLowerCase().replace(/^!/,'');
-   const results=content[category].filter(row=>row.join(' ').toLowerCase().includes(q));
-   list.replaceChildren();
-   for(const [name,info] of results){
-    const row=el('article');
-    row.append(el('strong','',(category==='commands'?'!':'')+name),el('span','',info));list.append(row);
-   }
-   if(!results.length)list.append(el('p','note',t('Ничего не найдено','No matches')));
-  }
-  input.oninput=show;nav.append(...buttons,input);body.append(nav,list);show();
+  const data=await rankings();if(token!==run)return;
+  head.append(el('small','',[data.slot,'TOP 10'].filter(Boolean).join(' · ')));
+  body.replaceChildren(ladder(data,lang,t));
  }catch{
   const retry=el('button','choose',t('Повторить загрузку','Retry'));
-  retry.onclick=()=>directory(tab,lang,title);body.replaceChildren(retry);
+  retry.onclick=()=>directory(tab,lang,title,expire);body.replaceChildren(retry);
  }
 }

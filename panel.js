@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem} from './wardrobe.js?v=hall9';
-import {sync,design,lookup,watch} from './auth.js?v=hall9';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=hall10';
+import {sync,design,lookup,watch} from './auth.js?v=hall10';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -83,28 +83,83 @@ function ruleName(r){
  const op={Greater:'>',GreaterOrEqual:'≥',Less:'<',LessOrEqual:'≤'}[r.op];
  return op&&stats[r.stat]?t(...stats[r.stat])+' '+op+' '+num(r.goal):r.text;
 }
-function awards(d){
- const grid=node('div','tiles');
- for(const a of d.achievements){
-   const tile=node('article','record'+(a.done?' completed':''));
-   tile.append(node('small','',a.done?t('Получено','Earned'):t('Прогресс','Progress')),node('h3','',a.name));
-   const item=d.library?.findIndex(x=>x.id===a.id)??-1;
-   if(item>=0)tile.append(pair(t('Предмет коллекции','Collection item'),describeItem(item,lang)));
-   if(a.before){
-     const prior=d.achievements.find(x=>x.id===a.before);
-     tile.append(pair(t('Предыдущее','Requires'),(d.history.includes(a.before)?'✓ ':'')+(prior?.name||'—')));
-   }
-   for(const r of a.rules){
-     tile.append(pair(ruleName(r),r.goal==null?num(r.now):num(r.now)+' / '+num(r.goal)));
-     if(r.goal>0 && ['Greater','GreaterOrEqual'].includes(r.op)){
-       const meter=node('progress');meter.max=r.goal+(r.op==='Greater'?1:0);meter.value=Math.max(0,r.now);meter.setAttribute('aria-label',ruleName(r));tile.append(meter);
-     }
-   }
-   if(a.unlocked>=0)tile.append(pair(t('Открывает рамку','Unlocks frame'),skin(a.unlocked)));
-   grid.append(tile);
+const prefix=/^(?:Фон|Рамка|Эмблема|Эффект|Background|Frame|Emblem|Effect)\s*·\s*/i;
+const cleanTitle=name=>String(name||'').replace(prefix,'');
+const normal=name=>name.replaceAll('’',"'").toLowerCase();
+function matches(name,i){
+ return ['ru','en'].some(locale=>normal(describeItem(i,locale))===normal(name));
+}
+function awards(d,visit=false){
+ const labels=lang==='ru'?['Фоны','Рамки','Эмблемы','Эффекты','Кампания']:['Backgrounds','Frames','Emblems','Effects','Campaign'];
+ const groups=labels.map(()=>[]);
+ const source=visit?d.awards.map((name,k)=>({name,item:d.awardItems?.[k],done:true})):d.achievements;
+ for(const a of source){
+  if(!a.done && a.enabled===false)continue;
+  const name=cleanTitle(a.name);
+  let item=visit?a.item:d.library?.findIndex(x=>x.id===a.id);
+  if(visit && item==null && prefix.test(a.name))item=d.unlocked.find(i=>i>=0 && i<38 && matches(name,i));
+  if(!Number.isInteger(item)||item<0||item>=38)item=-1;
+  const title=item>=0 && matches(name,item)?describeItem(item,lang):name;
+  const category=item<0?(a.unlocked>=0?1:4):item<26?0:item<29?1:item<33?2:3;
+  groups[category].push({...a,item,title});
  }
- const won=d.achievements.filter(a=>a.done).length;
- return [node('p','total',t('Получено ','Earned ')+won+' / '+d.achievements.length),grid];
+ const root=node('section','awards exhibit'),bar=node('div','awardTabs'),grid=node('div','tiles'),pager=node('div','switcher');
+ const options=node('div','awardOptions');
+ let category=groups.findIndex(g=>g.length),offset=0;
+ if(category<0)return [empty(t('Пока нет достижений','No achievements yet'))];
+ const filter=node('select');
+ filter.setAttribute('aria-label',t('Показать достижения','Show achievements'));
+ filter.add(new Option(t('Все','All'),'all'));
+ filter.add(new Option(t('Получены','Earned'),'yes'));
+ filter.add(new Option(t('В процессе','In progress'),'no'));
+ filter.onchange=()=>{offset=0;show()};
+ function turn(step){
+  const b=button(step<0?'‹':'›',()=>{offset+=step;show()},'turn');
+  b.setAttribute('aria-label',step<0?t('Назад','Back'):t('Далее','Next'));return b;
+ }
+ const prev=turn(-1),next=turn(1),pos=node('span');
+ pager.append(prev,pos,next);
+ groups.forEach((g,i)=>{
+  if(!g.length)return;
+  const earned=g.filter(a=>a.done).length;
+  const b=button(labels[i]+' '+(visit?earned:earned+'/'+g.length),()=>{category=i;offset=0;show()},'choose');
+  b.dataset.group=i;bar.append(b);
+ });
+ function show(){
+  for(const b of bar.children)b.setAttribute('aria-pressed',String(+b.dataset.group===category));
+  const rows=groups[category].filter(a=>filter.value==='all'||a.done===(filter.value==='yes'));
+  const size=matchMedia("(max-width:740px)").matches?2:4,pages=Math.ceil(rows.length/size);
+  prev.disabled=offset===0;next.disabled=offset>=pages-1;pager.hidden=pages<=1;
+  pos.textContent=(offset+1)+' / '+pages;
+  grid.replaceChildren();
+  if(!rows.length)grid.append(node('p','note',t('Нет достижений с таким статусом','No achievements with this status')));
+  for(const a of rows.slice(offset*size,offset*size+size)){
+   const tile=node('article','record'+(a.done?' completed':'')),copy=node('div','awardCopy');
+   if(a.item>=0)tile.append(rewardPreview(a.item,lang));
+   else if(a.unlocked>=0){
+    const frame=node('img','exhibitSample');frame.src='assets/skin-'+a.unlocked+'.png';frame.alt=skin(a.unlocked);tile.append(frame);
+   }
+   const head=withKids('div','awardHead',node('h3','',a.title));
+   if(!visit)head.append(node('small','',a.done?t('Получено','Earned'):t('В процессе','In progress')));
+   copy.append(head);
+   if(a.item>=0 && a.title!==describeItem(a.item,lang))copy.append(pair(t('Награда','Reward'),describeItem(a.item,lang)));
+   if(a.before){
+    const prior=source.find(x=>x.id===a.before);
+    copy.append(pair(t('Сначала','Requires'),(d.history.includes(a.before)?'✓ ':'')+cleanTitle(prior?.name||'—')));
+   }
+   for(const r of a.rules||[]){
+    const goal=r.goal+(r.op==='Greater'?1:0);
+    if(goal>0 && ['Greater','GreaterOrEqual'].includes(r.op)){
+     copy.append(pair(stats[r.stat]?t(...stats[r.stat]):ruleName(r),num(Math.min(r.now,goal))+' / '+num(goal)));
+     const meter=node('progress');meter.max=goal;meter.value=Math.max(0,r.now);meter.setAttribute('aria-label',ruleName(r));copy.append(meter);
+    }else copy.append(pair(ruleName(r),num(r.now)));
+   }
+   if(a.unlocked>=0)copy.append(pair(t('Открывает рамку','Unlocks frame'),skin(a.unlocked)));
+   tile.append(copy);grid.append(tile);
+  }
+ }
+ options.append(bar);if(!visit)options.append(filter);options.append(pager);
+ root.append(options,grid);show();return [root];
 }
 function skins(d){
  const preview=!d,catalog=state.catalog,s=d?.styles||{locked:catalog?.locked??0};
@@ -187,7 +242,7 @@ function skins(d){
      if(!goals.length)box.append(node('p','note',t('Условия уточни у ведущего.','Ask the streamer how to unlock this frame.')));
      for(const a of goals){
        const rules=(a.rules||[]).map(r=>typeof r==='string'?r:r.text).filter(Boolean);
-       box.append(node('p','unlock',t('Открой достижение «','Earn “')+a.name+t('»','”')));
+       box.append(node('p','unlock',t('Открой достижение «','Earn “')+cleanTitle(a.name)+t('»','”')));
        if(rules.length)box.append(node('p','note',rules.join(' · ')));
      }
    }
@@ -449,7 +504,7 @@ export async function visit(login){
 function renderVisit(){
  const section=$('#visitor'),d=visitor;
  section.hidden=false;
- const back=node('a','choose',t('Мой кабинет','My profile'));back.href='/BLTHub/';
+ const back=node('a','choose',t('На главную','Home'));back.href='/BLTHub/';
  const nav=withKids('div','syncLine',node('small','',d.login?'@'+d.login+' · '+d.profile+' · '+date(d.updated):'BLT Hub'),back);
  section.replaceChildren(nav);
  if(!d.hero){
@@ -478,19 +533,7 @@ function renderVisit(){
      return [summary,overview];
    }],
    [t('Статистика','Statistics'),()=>describe(d,false)],
-   [t('Достижения','Achievements')+' · '+d.awards.length,()=>{
-     const grid=node('div','tiles victories');
-     for(const name of d.awards){
-       const badge=node('div','medal');
-       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-       svg.setAttribute('viewBox','0 0 24 24');
-       svg.innerHTML='<path d="M7 3h10v5c0 5-2 7-5 7S7 13 7 8zM7 5H3c0 4 1 6 5 6M17 5h4c0 4-1 6-5 6M12 15v5M7 21h10"/>';
-       badge.append(svg);
-       grid.append(withKids('div','record',badge,node('b','',name)));
-     }
-     if(!d.awards.length)grid.append(node('p','note',t('Пока нет достижений','No achievements yet')));
-     return [grid];
-   }],
+   [t('Достижения','Achievements')+' · '+d.awards.length,()=>awards(d,true)],
    [t('Коллекция','Collection')+' · '+d.unlocked.length+' / 38',()=>[publicItems(d.unlocked,lang)]]
  ];
  const show=i=>{

@@ -9,16 +9,15 @@
   <meta name="robots" content="noindex">
   <title>BLT Hub · Mount &amp; Blade II: Bannerlord</title>
   <link rel="icon" href="assets/crest.svg">
-  <link rel="stylesheet" href="hub.css?v=hall9">
-  <link rel="stylesheet" href="wardrobe.css?v=hall9">
-  <link rel="stylesheet" href="armory.css?v=hall9">
+  <link rel="stylesheet" href="hub.css?v=hall10">
+  <link rel="stylesheet" href="wardrobe.css?v=hall10">
+  <link rel="stylesheet" href="armory.css?v=hall10">
   <link rel="preload" href="assets/march.png" as="image" fetchpriority="high">
-  <script type="module" src="app.js?v=hall9"></script>
+  <script type="module" src="app.js?v=hall10"></script>
 </head>
 <body>
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c-5.8 4.7-5.8 14.3 0 19 5.8-4.7 5.8-14.3 0-19Z"/></symbol>
-    <symbol id="lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="11" rx="2"/><path d="M7.5 10V7a4.5 4.5 0 1 1 9 0v3M12 14v3"/></symbol>
   </svg>
   <div class="world" aria-hidden="true">
     <img class="scene" src="assets/march.png" alt="" fetchpriority="high">
@@ -28,8 +27,10 @@
     <nav class="library">
       <a href="/BLTHub/?page=guide" data-text="guide">Гайды</a>
       <a href="/BLTHub/?page=classes" data-text="classes">Классы</a>
-      <a id="perks" href="perks.html?mod=taom" data-text="perks">Калькулятор перков</a>
+      <a id="perks" target="_blank" rel="noopener" href="perks.html?mod=taom" data-text="perks">Калькулятор перков</a>
       <a href="/BLTHub/?page=leaders" data-text="leaders">Лидерборды</a>
+      <a hidden href="/BLTHub/?page=players" data-text="players">Игроки</a>
+      <a hidden href="/BLTHub/?page=cabinet" data-text="cabinet">Кабинет</a>
     </nav>
     <nav>
       <button data-dialog="about" data-text="about">О проекте</button>
@@ -45,14 +46,13 @@
 
       <h1>BLT <span>HUB</span></h1>
       <div class="rule" aria-hidden="true"><b></b><i></i><b></b></div>
-      <p class="motto" data-text="motto">Твой герой. Твоя история.</p>
-      <p class="population" hidden><span data-text="population"></span> <b></b></p>
+      <p class="motto" data-text="motto">Твой путь. Твоя история.</p>
+      <a class="population" hidden><span data-text="population"></span> <b></b></a>
       <section id="guest">
         <button id="login" class="cta" disabled>
           <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path fill-rule="evenodd" d="M5 0 0 5v17h6v2h3l3-3h4l7-7V0H5Zm1.5 1.7h14.8v11.6l-3.8 3.8h-4.1l-3.8 3.8v-3.8H6.5V1.7Zm5 3.5h1.7v6h-1.7Zm5 0h1.7v6h-1.7Z"/></svg>
           <span data-text="login">Войти через Twitch</span>
         </button>
-        <button class="hint" data-dialog="privacy"><svg aria-hidden="true"><use href="#lock"/></svg><span data-text="hint">Доступ только к профилю Twitch</span></button>
       </section>
       <section id="member" hidden>
         <img id="avatar" alt="" hidden width="56" height="56">

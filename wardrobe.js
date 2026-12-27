@@ -133,16 +133,8 @@ function parts(code){
 export function dress(box,code,hero){
  if(Number.isInteger(code)&&code>=0&&parts(code).every(i=>hero.library?.[i]?.done||hero.unlocked?.includes(i)))paint(box,decode(code));
 }
-export function publicItems(ids,lang){
- const root=node('div','exhibit');
- const labels=lang==='ru'?['Фоны','Рамки','Эмблемы','Эффекты']:['Backgrounds','Frames','Emblems','Effects'];
- const ranges=[0,26,29,33,38];
- labels.forEach((label,k)=>{
-  const owned=ids.filter(i=>i>=ranges[k]&&i<ranges[k+1]);
-  if(!owned.length)return;
-  const grid=node('div','artGrid');
-  for(const i of owned){
-   const tile=node('div','swatch'),sample=node('div','exhibitSample');
+export function rewardPreview(i,lang){
+ const sample=node('div','exhibitSample');
    if(i<26)sample.append(picture(i,true));
    else if(i<29){
     const rim=node('div','rim');rim.innerHTML=edging(i-25);sample.append(rim);
@@ -153,9 +145,21 @@ export function publicItems(ids,lang){
     paint(sample,look);
     sample.querySelector('.cloth').remove();
     sample.querySelector('.regalia').style.backgroundColor='transparent';
-    sample.append(node('strong','',describeItem(i,lang)));
+    sample.append(node('strong','','BLT'));
     if(i===36)sample.classList.add('appearDemo');
    }
+ return sample;
+}
+export function publicItems(ids,lang){
+ const root=node('div','exhibit');
+ const labels=lang==='ru'?['Фоны','Рамки','Эмблемы','Эффекты']:['Backgrounds','Frames','Emblems','Effects'];
+ const ranges=[0,26,29,33,38];
+ labels.forEach((label,k)=>{
+  const owned=ids.filter(i=>i>=ranges[k]&&i<ranges[k+1]);
+  if(!owned.length)return;
+  const grid=node('div','artGrid');
+  for(const i of owned){
+   const tile=node('div','swatch'),sample=rewardPreview(i,lang);
    tile.append(sample,node('span','itemName',describeItem(i,lang)));
    grid.append(tile);
   }
