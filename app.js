@@ -1,5 +1,5 @@
-import {connect,localize} from './panel.js';
-import * as auth from './auth.js';
+import {connect,localize} from './panel.js?v=sync5';
+import * as auth from './auth.js?v=sync5';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
 const words = {
@@ -13,7 +13,7 @@ const words = {
     ],
     privacyBody:[
       'Для входа BLT Hub получает твой идентификатор, имя и аватар Twitch. Доступ к чату, личным сообщениям и почте не требуется.',
-      'Для проверки входа токен Twitch передаётся серверу BLT Hub. По кнопке синхронизации сохраняются последние данные героя для твоего Twitch ID в каждом профиле. Они доступны и после выхода из игры. При выборе облика игра проверяет доступ и сохраняет твой выбор. После перезагрузки страницы нужно войти снова.'
+      'Для проверки входа токен Twitch передаётся серверу BLT Hub. По кнопке синхронизации сохраняются последние данные героя для твоего Twitch ID в каждом профиле. Они доступны и после выхода из игры. При выборе облика игра проверяет доступ и сохраняет твой выбор. Вкладка хранит временный ключ BLT Hub до выхода или окончания сеанса. Обновление страницы сохраняет вход.'
     ],
     busy:'Подключаем Twitch…',invalid:'Не удалось подтвердить вход. Начни заново в этой вкладке.',
     cancelled:'Вход отменён.',storage:'Разреши сайту использовать хранилище вкладки для входа.',
@@ -31,7 +31,7 @@ const words = {
     ],
     privacyBody:[
       'BLT Hub uses your Twitch ID, display name and avatar. It does not request access to chat, whispers or email.',
-      'BLT Hub verifies your Twitch token on the server. Sync saves the latest hero data for your Twitch ID in each profile, even when the game closes. The game verifies and saves your skin choice. Reloading requires signing in again.'
+      'BLT Hub verifies your Twitch token on the server. Sync saves the latest hero data for your Twitch ID in each profile, even when the game closes. The game verifies and saves your skin choice. A temporary BLT Hub key in this tab keeps you signed in across reloads until you sign out or the session expires.'
     ],
     busy:'Connecting to Twitch…', invalid:'Sign-in could not be verified. Start again in this tab.',
     cancelled:'Sign-in cancelled.',storage:'Allow session storage in your browser to sign in.',
@@ -78,9 +78,9 @@ modal.onclick=e=>{
   if(e.target===modal&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))modal.close();
 };
 const login=$('#login'),avatar=$('#avatar');
-function expire(){profile(null);status('expired')}
+function expire(){auth.forget();profile(null);login.disabled=false;status('expired')}
 function profile(user) {
-  connect(user,expire);
+  connect(user,expire,auth.takeInitial());
   $('#guest').hidden=!!user;
   $('#member').hidden=!user;
   $('#nickname').textContent=user?.name||'';
@@ -107,7 +107,7 @@ $('#logout').onclick=async()=>{
 };
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 translate(lang);
-if (location.search || location.hash) status('busy');
+if (location.search || location.hash || auth.saved()) status('busy');
 try {
   const user=await auth.finish(expire);
   profile(user);

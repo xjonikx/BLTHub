@@ -1,4 +1,4 @@
-import { CLIENT_ID, BASE, API_KEY } from './config.js';
+import { CLIENT_ID, BASE, API_KEY } from './config.js?v=sync5';
 
 const ROOT='https://xjonikx.github.io/BLTHub/';
 const OAUTH='https://id.twitch.tv/oauth2/';
@@ -25,7 +25,48 @@ async function request(url,options){
   if(!res.ok)fail([401,403].includes(res.status)?'expired':'network');
   return res.json();
 }
-let current,timer;
+const SESSION='blthub.tab.v1';
+let current,timer,initial;
+export function takeInitial(){
+  const value=initial;initial=undefined;return value;
+}
+export function saved(){
+  try{return !!sessionStorage.getItem(SESSION)}catch{return false}
+}
+function persist(s){
+  // Never persist the Twitch token or the hero payload.
+  const {ticket,until,account}=s;
+  try{sessionStorage.setItem(SESSION,JSON.stringify({ticket,until,account}))}
+  catch{fail('storage')}
+}
+export function forget(){
+  clearTimeout(timer);
+  current=null;initial=undefined;
+  try{sessionStorage.removeItem(SESSION)}catch{}
+}
+async function resume(expire){
+  if(!saved())return null;
+  checkRoot();
+  let s;
+  try{s=JSON.parse(sessionStorage.getItem(SESSION))}catch{}
+  const left=s?.until-Date.now();
+  if(!/^[a-f0-9]{64}$/.test(s?.ticket||'')||!s?.account?.login||
+      typeof s.account.name!=='string'||!(left>0&&left<=3600000)){
+    forget();fail('expired');
+  }
+  // Confirm the session before displaying the account. Reuse this response in the panel.
+  try{
+    const panel=await rpc(s.ticket,'read');
+    if(!panel?.status||panel.status==='expired'||panel.status==='closed')fail('expired');
+    current={ticket:s.ticket,until:s.until,account:s.account};
+    initial=panel;
+    timer=setTimeout(expire,Math.max(0,s.until-Date.now()));
+    return s.account;
+  }catch(e){
+    if(e.message==='expired')forget();
+    throw e;
+  }
+}
 async function verify(token){
   const check=await request(OAUTH+'validate',{headers:{Authorization:'OAuth '+token}});
   if(!check.user_id||!check.login||check.client_id!==CLIENT_ID||!(check.expires_in>0)||check.scopes?.length)fail('invalid');
@@ -53,7 +94,7 @@ export async function sync(op,chosen){
 }
 export async function finish(expire){
   const params=new URLSearchParams(location.hash.length>1?location.hash.slice(1):location.search);
-  if(!params.has('access_token')&&!params.has('error')&&!params.has('code'))return null;
+  if(!params.has('access_token')&&!params.has('error')&&!params.has('code'))return resume(expire);
   history.replaceState(null,'',location.pathname);
   checkRoot();
   let pending;
@@ -70,7 +111,10 @@ export async function finish(expire){
   const info=await request('https://api.twitch.tv/helix/users',{headers:{'Client-Id':CLIENT_ID,Authorization:'Bearer '+token}});
   const user=info.data?.[0];
   if(!user||user.id!==check.user_id||user.login!==check.login)fail('invalid');
-  const s={token,ticket:await ticket(token,user.id)};
+  const account={name:user.display_name||user.login,login:user.login,photo:user.profile_image_url};
+  const until=Date.now()+Math.min(3600,check.expires_in)*1000;
+  const s={account,token,until,ticket:await ticket(token,user.id)};
+  persist(s);
   current=s;
   function schedule(left){
     timer=setTimeout(async()=>{
@@ -78,23 +122,32 @@ export async function finish(expire){
       try{
         const v=await verify(token);
         if(v.user_id!==user.id || v.login!==user.login)fail('invalid');
+        const until=Date.now()+Math.min(3600,v.expires_in)*1000;
         const next=await ticket(token,user.id);
         if(current!==s){rpc(next,'close').catch(()=>{});return}
-        s.ticket=next;
+        const old=s.ticket;
+        s.until=until;s.ticket=next;
+        persist(s);
+        if(next!==old)rpc(old,'close').catch(()=>{});
         schedule(v.expires_in);
-      }catch{if(current===s){current=null;expire()}}
+      }catch(e){
+        if(current!==s)return;
+        if(!['expired','invalid'].includes(e.message)&&s.until>Date.now()+30000){
+          timer=setTimeout(()=>schedule(1),20000);
+        }else expire();
+      }
     },Math.min(3300,left)*1000);
   }
   schedule(check.expires_in);
-  return {name:user.display_name||user.login,login:user.login,photo:user.profile_image_url};
+  return account;
 }
 export async function logout(){
-  clearTimeout(timer);
-  const s=current;current=null;
+  const s=current;forget();
   if(!s)return;
   const [closed,revoked]=await Promise.allSettled([
-    rpc(s.ticket,'close'),fetch(OAUTH+'revoke',{method:'POST',credentials:'omit',redirect:'error',
+    rpc(s.ticket,'close'),s.token?fetch(OAUTH+'revoke',{method:'POST',credentials:'omit',redirect:'error',
       signal:AbortSignal.timeout(10000),body:new URLSearchParams({client_id:CLIENT_ID,token:s.token})})
+  : Promise.resolve({ok:true})
   ]);
   if(closed.status==='rejected'||revoked.status==='rejected'||!revoked.value.ok)fail('revoke');
 }

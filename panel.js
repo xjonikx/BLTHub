@@ -1,8 +1,8 @@
-import {sync} from './auth.js';
+import {sync} from './auth.js?v=sync5';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
-let pulse,collection=0;
+let pulse,collection=0,phase='',waitStart=0;
 const t=(ru,en)=>lang==='ru'?ru:en;
 const num=x=>Number(x).toLocaleString(lang==='ru'?'ru-RU':'en-US');
 const date=x=>new Date(x).toLocaleString(lang==='ru'?'ru-RU':'en-US',{dateStyle:'medium',timeStyle:'medium'});
@@ -205,6 +205,12 @@ function display(){
  slot.disabled=busy;slot.setAttribute('aria-label',t('Сохранённый профиль','Saved profile'));
  slot.replaceChildren(...(state.profiles||[]).map(k=>new Option(k,k,false,k===state.profile)));
  const messages={
+  offline:t('Игра сейчас не на связи. Обновить данные можно, когда загружена кампания и включён BLT Hub.','Game offline. Sync is available when a campaign is running with BLT Hub enabled.'),
+  ready:t('Кампания подключена. Нажми «Синхронизировать», чтобы загрузить героя.','Campaign connected. Click Sync to load your hero.'),
+  done:t('Показаны данные последней синхронизации.','Showing the last synced data.'),
+  loading:t('Загружаем данные кабинета…','Loading your profile…'),
+  sending:t('Отправляем запрос…','Sending request…'),
+  invalid:t('Игра прислала данные в неизвестном формате. Обнови страницу.','Unsupported game data. Reload the page.'),
   missing:t('В этой кампании не найден действующий герой с твоим логином Twitch.','No active hero matches your Twitch login in this campaign.'),
   conflict:t('Есть конфликт привязки Twitch. Ведущему нужно проверить владельца героя.','The streamer needs to check conflicting hero ownership.'),
   failed:t('Игра не смогла собрать данные героя.','The game could not collect the hero data.'),
@@ -220,27 +226,41 @@ function display(){
   old:t('На экране сохранённые данные другой кампании. Кнопка обновит активную.','Viewing another campaign. Sync updates the active campaign.'),
   success:t('Данные получены из игры.','Updated from the game.')
  };
- const notice=error||(busy?'waiting':state.status);
- const notes=[messages[notice]];
+ const notice=error||(busy?phase:state.status);
+ const notes=[messages[notice]||messages.failed];
+ if(state.data&&notice==='success'){
+   notes[0]=t('Синхронизация завершена','Sync complete')+' · '+state.data.hero+' · '+state.profile+' · '+date(state.updated);
+ }
+ if(notice==='waiting')notes[0]+=' '+Math.floor((Date.now()-waitStart)/1000)+t(' с','s');
  if(state.data&&!busy){
    if(current&&!state.sameWorld)notes.push(messages.old);
    else if(!current||error||['missing','conflict','failed','timeout','stale','denied','changed'].includes(notice))notes.push(messages.archive);
  }
- $('#notice').textContent=notes.filter(Boolean).join(' ');
+ const noticeBox=$('#notice');
+ noticeBox.dataset.kind=busy?'busy':['success','applied'].includes(notice)?'ok':['ready','done'].includes(notice)?'info':'warning';
+ noticeBox.textContent=notes.filter(Boolean).join(' ');
 
  updateButton();view();
 }
 let onExpiry;
-async function load(op,chosen=''){
+async function load(op,chosen='',initial){
  if(busy||!user)return;
  const stamp=session;
- busy=true;error='';display();
+ busy=true;error='';phase=op==='read'?'loading':'sending';display();
  try{
-   let result=await sync(op,chosen);
-   for(let n=0;result.status==='pending'&&n<16;n++){
+   let result=initial??await sync(op,chosen);
+   if(stamp!==session)return;
+   if(result.status==='pending'){
+     if(op==='read'&&result.data?.version===1)state=result;
+     phase='waiting';waitStart=Date.now();
+     display();
+   }
+   for(let n=0;result.status==='pending'&&n<19;n++){
      await new Promise(resolve=>setTimeout(resolve,n<4?1800:3500));
      if(stamp!==session)return;
      result=await sync('poll');
+     if(stamp!==session)return;
+     if(result.status==='pending')display();
    }
    if(stamp!==session)return;
    if(result.status==='pending'){state.canPick=false;error='timeout';return}
@@ -250,11 +270,14 @@ async function load(op,chosen=''){
     else error=result.status==='stale'?'stale':'failed';
     return;
   }
-  if(result.data&&result.data.version!==1)throw Error('network');
+   if(result.data&&result.data.version!==1){error='invalid';return}
+   if(result.status==='done'&&!result.data){error='failed';return}
    state=result;
    if((op==='pick'||op==='sync')&&result.status==='ready')state.status='changed';
    if(op==='pick'&&result.status==='done')state.status=result.data?.styles?.chosen===chosen.id&&result.profile===chosen.slot&&result.sameWorld?'applied':'stale';
-   if(op==='sync'&&result.status==='done'&&result.sameWorld)state.status='success';
+   if((op==='sync'||phase==='waiting')&&op!=='pick'&&result.status==='done'){
+     state.status=result.sameWorld?'success':'changed';
+   }
    cooldown=Date.now()+(result.cooldown||0)*1000;
    clearInterval(pulse);
    if(result.cooldown)pulse=setInterval(updateButton,500);
@@ -265,7 +288,7 @@ async function load(op,chosen=''){
  }finally{if(stamp===session){busy=false;display()}}
 }
 export function localize(value){lang=value;display()}
-export function connect(account,expired){
+export function connect(account,expired,initial){
  ++session;
  user=account;onExpiry=expired;state={};busy=false;page=3;collection=0;cooldown=0;error='';
  clearInterval(pulse);
@@ -275,5 +298,5 @@ export function connect(account,expired){
  if(!user)return;
  $('#refresh').onclick=()=>load('sync');
  $('#profileSlot').onchange=e=>load('read',e.target.value);
- load('read');
+ load('read','',initial);
 }
