@@ -1,4 +1,4 @@
-import { CLIENT_ID, BASE, API_KEY } from './config.js?v=live8';
+import { CLIENT_ID, BASE, API_KEY } from './config.js?v=hall9';
 
 const ROOT='https://xjonikx.github.io/BLTHub/';
 const OAUTH='https://id.twitch.tv/oauth2/';
@@ -19,9 +19,23 @@ export async function begin(){
   catch{fail('storage')}
   location.assign(OAUTH+'authorize?'+args);
 }
+const events=[];
+function trace(text){
+  events.push(new Date().toLocaleTimeString()+'  '+text);
+  if(events.length>24)events.shift();
+  const out=document.querySelector('#transport pre');
+  if(out)out.textContent=events.join('\n');
+}
 async function request(url,options,timeout=16000){
-  const res=await fetch(url,{...options,signal:AbortSignal.timeout(timeout),cache:'no-store',
+  const operation=new URL(url).pathname.split('/').pop();
+  const started=performance.now();
+  let res;
+  try{res=await fetch(url,{...options,signal:AbortSignal.timeout(timeout),cache:'no-store',
     credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
+  }catch(e){
+    trace(operation+' '+e.name+' '+Math.round(performance.now()-started)+' ms'+(navigator.onLine?'':' offline'));throw e;
+  }
+  trace(operation+' HTTP '+res.status+' '+Math.round(performance.now()-started)+' ms');
   if(!res.ok){
     if(res.status===401||res.status===403)fail(url.includes('/rest/v1/rpc/')?'access':'expired');
     if(res.status===429)fail('limited');
@@ -226,11 +240,12 @@ export function watch(id){
   ws.onmessage=e=>{
    let m;try{m=JSON.parse(e.data)}catch{return}
    if(m.topic!==topic)return;
-   if(m.event==='phx_reply'&&m.payload?.status==='ok')ready=true;
-   else if(m.event==='broadcast'&&m.payload?.event==='wake'){woken=true;finish()}
+   if(m.event==='phx_reply'&&m.payload?.status==='ok'){ready=true;trace('WS joined')}
+   else if(m.event==='broadcast'&&m.payload?.event==='wake'){trace('WS wake');woken=true;finish()}
    else stop();
   };
-  ws.onclose=()=>{clearInterval(heartbeat);ready=false;finish()};
+  ws.onerror=()=>trace('WS error');
+  ws.onclose=e=>{trace('WS close '+e.code);clearInterval(heartbeat);ready=false;finish()};
  }catch{return null}
  return {stop,wait(ms){return new Promise(resolve=>{
   if(woken){resolve();return}

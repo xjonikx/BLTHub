@@ -134,14 +134,35 @@ export function dress(box,code,hero){
  if(Number.isInteger(code)&&code>=0&&parts(code).every(i=>hero.library?.[i]?.done||hero.unlocked?.includes(i)))paint(box,decode(code));
 }
 export function publicItems(ids,lang){
- const grid=node('div','artGrid');
- for(const i of ids){
-  const tile=node('div','swatch');
-  if(i<26)tile.append(picture(i,true));
-  tile.append(node('span','',describeItem(i,lang)));
-  grid.append(tile);
- }
- return grid;
+ const root=node('div','exhibit');
+ const labels=lang==='ru'?['Фоны','Рамки','Эмблемы','Эффекты']:['Backgrounds','Frames','Emblems','Effects'];
+ const ranges=[0,26,29,33,38];
+ labels.forEach((label,k)=>{
+  const owned=ids.filter(i=>i>=ranges[k]&&i<ranges[k+1]);
+  if(!owned.length)return;
+  const grid=node('div','artGrid');
+  for(const i of owned){
+   const tile=node('div','swatch'),sample=node('div','exhibitSample');
+   if(i<26)sample.append(picture(i,true));
+   else if(i<29){
+    const rim=node('div','rim');rim.innerHTML=edging(i-25);sample.append(rim);
+   }else if(i<33)sample.append(emblem(i-29));
+   else{
+    const code=1024<<(i-33);
+    const look=decode(code);
+    paint(sample,look);
+    sample.querySelector('.cloth').remove();
+    sample.querySelector('.regalia').style.backgroundColor='transparent';
+    sample.append(node('strong','',describeItem(i,lang)));
+    if(i===36)sample.classList.add('appearDemo');
+   }
+   tile.append(sample,node('span','itemName',describeItem(i,lang)));
+   grid.append(tile);
+  }
+  root.append(node('h3','',label+' · '+owned.length+' / '+(ranges[k+1]-ranges[k])),grid);
+ });
+ if(!ids.length)root.append(node('p','note',lang==='ru'?'Пока нет открытых предметов':'No items unlocked yet'));
+ return root;
 }
 let draft,group=0;
 export function clearDraft(){draft=null;group=0}
@@ -200,20 +221,20 @@ export function wardrobe(hero,account,lang,api){
  const sharing=node('section','shareBox');
  const existing=api.sharing;
  sharing.append(node('h4','',t('Публичный профиль','Public profile')+' · @'+account.login));
- if(existing){
-  const link=node('a','',t('Открыть профиль','View profile')+' · '+existing.slot);
-  link.href='/BLTHub/@'+encodeURIComponent(existing.login);link.target='_blank';link.rel='noopener';
+ if(hero||existing){
+  const link=node('a','',t('Открыть профиль','View profile')+' · '+(existing?.slot||api.slot));
+  link.href='/BLTHub/@'+encodeURIComponent(account.login);link.target='_blank';link.rel='noopener';
   sharing.append(link);
-  if(existing.here&&existing.banner>=0)sharing.append(btn(t('Загрузить шапку','Load banner'),()=>{draft.code=existing.banner;update()},'original'));
+  if(existing?.here&&existing.banner>=0)sharing.append(btn(t('Загрузить шапку','Load banner'),()=>{draft.code=existing.banner;update()},'original'));
  }
- sharing.append(node('p','lookHelp',t('По ссылке будут видны имя героя, класс, уровень, титул, статистика, достижения и открытые предметы выбранной кампании. Данные обновятся при синхронизации.','The link shows your hero name, class, level, title, statistics, achievements and unlocks for the selected campaign. Sync to update them.')));
+ sharing.append(node('p','lookHelp',t('Профиль открыт. По ссылке видны имя героя, класс, уровень, титул, статистика, достижения и открытые предметы выбранной кампании. Данные обновятся при синхронизации.','The link shows your hero name, class, level, title, statistics, achievements and unlocks for the selected campaign. Sync to update them.')));
  const message=node('p','lookStatus');message.setAttribute('role','status');
- const publish=btn((existing?.here?t('Обновить шапку','Update banner'):t('Опубликовать профиль','Publish profile'))+' · '+(api.slot||'—'),()=>share('publish',draft.code),'choose');
- const plain=btn(t('Опубликовать без шапки','Publish without banner'),()=>share('publish',-1),'original');
- const hide=btn(t('Скрыть профиль','Hide profile'),()=>share('hide',-1),'original');
+ const publish=btn((existing?.here?t('Обновить шапку','Update banner'):t('Установить шапку','Set banner'))+' · '+(api.slot||'—'),()=>share('publish',draft.code),'choose');
+ const plain=btn(t('Стандартная шапка','Default banner'),()=>share('publish',-1),'original');
+
  const change=node('div','lookActions');
  change.append(publish);
- if(existing)change.append(hide);
+
  if(hero)change.append(plain);
  sharing.append(change,message);tools.append(sharing);
  let sending=false;
@@ -251,7 +272,7 @@ export function wardrobe(hero,account,lang,api){
   const same=hero?.look===draft.code;
   apply.disabled=!api.enabled||!!blocked.length||same||sending;
   apply.textContent=same?t('Выбрано в игре','Equipped'):t('Применить в игре','Apply in game');
-  plain.disabled=hide.disabled=sending||api.busy;
+  plain.disabled=sending||api.busy;
   publish.disabled=plain.disabled||!hero||!!blocked.length;
   feedback.textContent=!library.length?t('Синхронизируй героя, чтобы проверить достижения.','Sync your hero to check unlocks.'):
    blocked.length?t('Закрыто · ','Locked · ')+blocked.map(i=>title(i)+' — '+lock(i)).join(' • '):

@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem} from './wardrobe.js?v=live8';
-import {sync,design,lookup,watch} from './auth.js?v=live8';
+import {wardrobe,dress,clearDraft,publicItems,describeItem} from './wardrobe.js?v=hall9';
+import {sync,design,lookup,watch} from './auth.js?v=hall9';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -53,20 +53,30 @@ function skin(id){
   ['Gold','Ice','Ember','Jade','Amethyst','Amber','Random'])[id]||'—';
 }
 function pair(label,value){return withKids('div','pair',node('span','',label),node('b','',value))}
-function describe(d){
+function describe(d,personal=true){
  const summary=node('div','numbers');
- for(const k of ['TotalKills','TotalDeaths','Battles','TotalTournamentFinalWins'])
+ for(const k of ['TotalKills','Battles','TotalHeroKills','TotalTournamentFinalWins'])
    summary.append(pair(t(...stats[k]),num(d.stats[k]??0)));
- const groups=node('div','groups');
+ const groups=node('div','statGrid');
+ const table=(title,keys)=>{
+  const box=withKids('section','record',node('h3','',title));
+  keys.forEach(k=>box.append(pair(t(...stats[k]),num(d.stats[k]??0))));
+  groups.append(box);
+ };
  const keys=Object.keys(stats);
- for(const [a,b,title] of [[3,7,t('Участие в боях','Participation')],[7,15,t('В бою','Combat')],[15,18,t('Турниры','Tournaments')],[18,keys.length,t('Убийства по оружию','Weapon kills')]]){
-   const list=node('section','record');list.append(node('h3','',title));
-   keys.slice(a,b).forEach(k=>list.append(pair(t(...stats[k]),num(d.stats[k]??0))));
-   groups.append(list);
+ table(t('Кампания','Campaign'),['Battles','Summons','Attacks','ConsecutiveSummons','ConsecutiveAttacks']);
+ table(t('Победы в бою','Combat victories'),['TotalKills',...keys.slice(7,11)]);
+ table(t('Потери','Losses'),['TotalDeaths',...keys.slice(11,15)]);
+ table(t('Турниры','Tournaments'),keys.slice(15,18));
+ table(t('Ближний бой','Melee'),keys.slice(18,28));
+ table(t('Дальний бой','Ranged'),keys.slice(28));
+ if(personal){
+   groups.append(withKids('section','record',node('h3','',t('Свита','Retinue')),pair(t('В строю','Active'),num(d.retinue)),pair(t('Резерв','Reserve'),num(d.reserve))));
+   const support=withKids('section','record',node('h3','',t('Донаты','Donations')));
+   if(d.support) support.append(pair(t('Прямые начисления','Direct credits'),num(d.support.count)),pair(t('Получено золота','Gold received'),num(d.support.gold)),node('small','',t('С начала учёта в кампании','Since tracking began in this campaign')));
+   else support.append(node('p','note',t('Синхронизируй героя для обновления.','Sync your hero to update.')));
+   groups.append(support);
  }
- const units=node('section','record');
- units.append(node('h3','',t('Свита','Retinue')),pair(t('В строю','Active'),num(d.retinue)),pair(t('Резерв','Reserve'),num(d.reserve)));
- groups.append(units);
  return [summary,groups];
 }
 function ruleName(r){
@@ -443,26 +453,52 @@ function renderVisit(){
  const nav=withKids('div','syncLine',node('small','',d.login?'@'+d.login+' · '+d.profile+' · '+date(d.updated):'BLT Hub'),back);
  section.replaceChildren(nav);
  if(!d.hero){
-  section.append(node('p','empty',d.loading?t('Загрузка…','Loading…'):d.failed?t('Не удалось загрузить профиль.','Could not load this profile.'):t('Профиль закрыт или ещё не опубликован.','Profile private or unpublished.')));
+  section.append(node('p','empty',d.loading?t('Загрузка…','Loading…'):d.failed?t('Не удалось загрузить профиль.','Could not load this profile.'):t('Персонаж пока не синхронизирован.','Character not synced yet.')));
   return;
  }
  document.title=d.hero+' · @'+d.login+' · BLT Hub';
  const banner=withKids('section','hero',withKids('div','identity',node('small','',d.role+' · '+t('Уровень ','Level ')+d.level),node('h2','',d.hero),node('span','',d.title)));
  dress(banner,d.banner,d);
- const summary=node('div','numbers');
- for(const k of ['TotalKills','Battles','Summons','TotalTournamentFinalWins'])summary.append(pair(t(...stats[k]),num(d.stats[k]??0)));
- const main=node('section','pageBody');
- const list=node('div','tiles');
- for(const a of d.awards)list.append(node('div','record completed',a));
- const details=withKids('details','record',node('summary','',t('Вся статистика','Full stats')));
- for(const [k,v] of Object.entries(stats))details.append(pair(t(...v),num(d.stats[k]??0)));
- main.append(summary,details,node('h3','',t('Достижения','Achievements')+' · '+d.awards.length),list,
-   node('h3','',t('Открытая коллекция','Unlocked collection')+' · '+d.unlocked.length+' / 38'),publicItems(d.unlocked,lang));
- const frames=node('div','tiles');
- for(let i=0;i<6;i++)if(d.frames&(1<<i)){
-   const img=node('img');img.src='assets/skin-'+i+'.png';img.alt=skin(i);
-   frames.append(withKids('div','record',img,node('span','',skin(i))));
- }
- main.append(node('h3','',t('Готовые рамки','Preset frames')),frames);
- section.append(banner,main);
+ const tabs=node('div','tabs'),main=node('section','pageBody');
+ const sections=[
+   [t('Персонаж','Character'),()=>{
+     const [summary]=describe(d,false);
+     const overview=node('div','statGrid overview');
+     const best=Object.keys(stats).slice(18).filter(k=>d.stats[k]>0).sort((a,b)=>d.stats[b]-d.stats[a]);
+     const records=[
+       [t('Боевой путь','Campaign'),['Summons','Attacks','TotalViewerKills']],
+       [t('Турниры','Tournaments'),['TotalTournamentRoundWins','TotalTournamentRoundLosses','TotalTournamentFinalWins']],
+       [t('Любимое оружие','Favorite weapons'),best.slice(0,3)]];
+     for(const [title,keys] of records){
+       const box=withKids('section','record',node('h3','',title));
+       keys.forEach(k=>box.append(pair(t(...stats[k]),num(d.stats[k]??0))));
+       if(!keys.length)box.append(node('p','note',t('Пока нет побед с оружием','No weapon kills yet')));
+       overview.append(box);
+     }
+     return [summary,overview];
+   }],
+   [t('Статистика','Statistics'),()=>describe(d,false)],
+   [t('Достижения','Achievements')+' · '+d.awards.length,()=>{
+     const grid=node('div','tiles victories');
+     for(const name of d.awards){
+       const badge=node('div','medal');
+       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+       svg.setAttribute('viewBox','0 0 24 24');
+       svg.innerHTML='<path d="M7 3h10v5c0 5-2 7-5 7S7 13 7 8zM7 5H3c0 4 1 6 5 6M17 5h4c0 4-1 6-5 6M12 15v5M7 21h10"/>';
+       badge.append(svg);
+       grid.append(withKids('div','record',badge,node('b','',name)));
+     }
+     if(!d.awards.length)grid.append(node('p','note',t('Пока нет достижений','No achievements yet')));
+     return [grid];
+   }],
+   [t('Коллекция','Collection')+' · '+d.unlocked.length+' / 38',()=>[publicItems(d.unlocked,lang)]]
+ ];
+ const show=i=>{
+   visitTab=i;
+   [...tabs.children].forEach((el,k)=>el.setAttribute('aria-pressed',String(i===k)));
+   main.replaceChildren(...sections[i][1]());
+ };
+ sections.forEach(([label],i)=>tabs.append(button(label,()=>show(i))));
+ section.append(banner,tabs,main);show(visitTab);
 }
+let visitTab=0;
