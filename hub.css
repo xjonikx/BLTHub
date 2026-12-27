@@ -187,7 +187,7 @@ h2{font:normal 28px var(--serif);margin:10px 0;color:var(--gold)}
  #notice:not(:empty){padding:12px 16px;font-size:14px}
 }
 
-.skinInfo{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;gap:12px}
+.skinInfo{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .skinInfo b{color:var(--gold);font-weight:550}
 .skinInfo button{flex-shrink:0}
 .outfits .record{display:flex;flex-direction:column}
@@ -220,3 +220,41 @@ h2{font:normal 28px var(--serif);margin:10px 0;color:var(--gold)}
 #notice[data-kind=busy]:before{display:inline-block;content:'';margin-right:10px;width:11px;height:11px;vertical-align:-1px;border-radius:50%;border:2px solid #81b9d444;border-top-color:#acdcef;animation:turn 1s linear infinite}
 @keyframes turn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#notice[data-kind=busy]:before{animation:none}}
+
+.skinGuide{background:linear-gradient(115deg,#20313a,#15242e);border:1px solid #aeb9c732;border-radius:6px;padding:20px 22px;margin-bottom:22px}
+.guideCopy{flex:1 1 310px}
+.skinGuide h3,.skinLabel h3,.collectionCount h3{margin:0;color:var(--ivory);font:normal 23px/1.25 var(--serif)}
+.guideCopy .note{margin:5px 0 0;line-height:1.55;color:#d4dfe4;font-size:15px}
+.applies{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #d5e0e423;padding-top:14px;margin-top:16px;gap:18px}
+.eventStyle{display:grid;align-content:start;gap:2px;min-width:0}
+.eventStyle small{color:#c3d1db;font-size:13px}
+.eventStyle b{font-size:16px;color:#ffe0a6;font-weight:600;overflow-wrap:anywhere}
+.eventStyle span{color:#b6c4cd;font-size:12px}
+.skinInfo .restore{font-size:13px;padding:8px 13px}
+.collectionCount{gap:12px}
+.collectionCount h3{flex:1}
+.collectionCount span{font:600 14px "Segoe UI",sans-serif;color:var(--gold)}
+.collectionCount progress{width:min(120px,24vw)}
+.skinLabel{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 0}
+.skinLabel h3{font-size:21px}
+.skinLabel span{font-size:13px;color:#c0d0da}
+.equipped .skinLabel span{color:#eed09c}
+.outfits .record{padding:10px 18px 17px}
+.outfits .record.equipped{border-color:#f0c579;background:linear-gradient(120deg,#302b21,#192832)}
+.outfits .record .choose{padding:10px;font-weight:600}
+.outfits .record.equipped .choose{color:#f4d296;background:#eabe6712;border-color:transparent;opacity:1}
+.outfits .unlock{margin:0;color:var(--ivory);font-size:15px}
+.outfits .note{margin:5px 0 0}
+@media(max-width:680px){
+ .skinGuide{padding:14px}
+ .skinGuide h3,.collectionCount h3{font-size:20px}
+ .guideCopy .note{font-size:14px}
+ .applies{grid-template-columns:1fr;gap:9px}
+ .eventStyle{grid-template-columns:1fr 1.15fr;align-items:center;gap:2px 6px}
+ .eventStyle b{font-size:14px;text-align:right}
+ .eventStyle span{grid-column:1/-1;text-align:right}
+ .collectionCount progress{display:none}
+ .outfits .record{padding:8px 12px 13px}
+ .skinInfo .restore{width:100%;white-space:normal}
+ .skinLabel h3{font-size:18px}
+}

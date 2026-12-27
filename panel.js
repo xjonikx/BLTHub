@@ -1,8 +1,21 @@
-import {sync} from './auth.js?v=sync5';
+import {sync} from './auth.js?v=hub6';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
 let pulse,collection=0,phase='',waitStart=0;
+let retryCount=0,seenTimer,link='unknown',pickId=null,lastPick=null;
+function received(reply){
+  if(reply.online==null)return;
+  clearTimeout(seenTimer);
+  const age=Math.max(0,Number(reply.age)||0);
+  link=!reply.online?'offline':age>=25?'delayed':'live';
+  if(reply.online){
+    seenTimer=setTimeout(()=>{
+      link='unchecked';
+      if(user)display(false);
+    },Math.max(1,45-age)*1000);
+  }
+}
 const t=(ru,en)=>lang==='ru'?ru:en;
 const num=x=>Number(x).toLocaleString(lang==='ru'?'ru-RU':'en-US');
 const date=x=>new Date(x).toLocaleString(lang==='ru'?'ru-RU':'en-US',{dateStyle:'medium',timeStyle:'medium'});
@@ -34,7 +47,7 @@ const stats={
  TotalThrowKnifeKills:['Метательные ножи','Throwing knives'],TotalJavelinKills:['Дротики','Javelins']
 };
 function skin(id){
- if(id<0)return t('Наследовать','Inherit');
+ if(id==null||id<0)return t('По настройкам ведущего','Streamer settings');
  return t(['Золото','Лёд','Угли','Нефрит','Аметист','Янтарь','Случайно'],
   ['Gold','Ice','Ember','Jade','Amethyst','Amber','Random'])[id]||'—';
 }
@@ -70,63 +83,104 @@ function awards(d){
        const meter=node('progress');meter.max=r.goal+(r.op==='Greater'?1:0);meter.value=Math.max(0,r.now);meter.setAttribute('aria-label',r.text);tile.append(meter);
      }
    }
-   if(a.unlocked>=0)tile.append(pair(t('Открывает облик','Unlocks'),skin(a.unlocked)));
+   if(a.unlocked>=0)tile.append(pair(t('Открывает рамку','Unlocks frame'),skin(a.unlocked)));
    grid.append(tile);
  }
  const won=d.achievements.filter(a=>a.done).length;
  return [node('p','total',t('Получено ','Earned ')+won+' / '+d.achievements.length),grid];
 }
 function skins(d){
- const preview=!d, catalog=state.catalog;
- const account=state.catalogSlot||state.active;
+ const preview=!d,catalog=state.catalog,s=d?.styles||{locked:catalog?.locked??0};
  const entries=preview?(catalog?.unlocks||[]):d.achievements;
- let total=0;
+ const grid=node('div','tiles outfits');
+ const ownedMask=(~s.locked|s.earned|s.granted)&63;
+ const available=i=>Number.isInteger(i)&&i>=0&&i<6&&!!(ownedMask&(1<<i));
+ const usable=i=>available(i)||(i===6&&!!(s.allowed&ownedMask));
+ const picked=available(s.chosen)?s.chosen:-1;
  const save=id=>load('pick',{slot:state.profile,revision:state.updated,id});
- const s=d?.styles||{locked:catalog?.locked??0},grid=node('div','tiles outfits');
- const summary=node('div','groups short');
- if(!preview)summary.append(pair(t('Облик профиля','Profile skin'),skin(s.fallback)),pair(t('Назначено ведущим','Streamer preset'),skin(s.preferred)),
-   pair(t('Кричалки','Battle cries'),skin(s.cry)),pair(t('Серии убийств','Kill streaks'),skin(s.streak)),pair(t('Достижения','Achievements'),skin(s.award)));
+ const selectedName=t('По настройкам стрима','Stream settings');
+ const events=[
+   [t('Кричалки','Battle cries'),s.cry],
+   [t('Серии убийств','Kill streaks'),s.streak],
+   [t('Достижения','Achievements'),s.award]
+ ];
+ const intro=node('section','skinGuide');
+ const top=node('div','skinInfo');
+ const copy=node('div','guideCopy');
+ copy.append(node('h3','',t('Карточки в игре','In-game cards')));
+ const scope=t(['кричалок','серий убийств','достижений'],['battle cries','kill streaks','achievements'])
+   .filter((_,i)=>!usable(events[i][1]));
+ const text=preview
+   ?t('Здесь можно примерить рамку для игровых уведомлений. Синхронизируй героя, чтобы выбрать свою.','Preview frames for in-game notifications. Sync your hero to choose one.')
+   :scope.length===3
+     ?t('Выбери одну рамку для своих кричалок, серий убийств и достижений. Она появится на карточках с твоим именем в игре.','Choose one frame for your battle cries, kill streaks and achievements. It will appear on cards with your name in the game.')
+     :scope.length
+       ?t('Выбранная рамка появится на карточках '+scope.join(' и ')+'. Для остальных событий ведущий выбрал оформление отдельно.','Your frame will appear on cards for '+scope.join(' and ')+'. The streamer set the other event frames separately.')
+       :t('Для всех трёх событий ведущий задал отдельные рамки. Твой выбор сохранится для остальных карточек.','The streamer set all three event frames separately. Your choice will apply to other cards.');
+ copy.append(node('p','note',text));
+ top.append(copy);
+ if(!preview&&state.canPick&&s.chosen>=0){
+   const reset=button(busy&&pickId===-1?t('Возвращаем…','Restoring…'):t('Вернуть настройки ведущего','Use streamer settings'),()=>save(-1),'choose restore');
+   reset.disabled=busy;top.append(reset);
+ }
+ intro.append(top);
+ if(!preview){
+   if(picked<0&&!usable(s.preferred)&&scope.length&&usable(s.fallback)){
+     const explanation=s.fallback===6?t('По умолчанию игра выбирает рамку случайно.','By default, the game picks a random frame.')
+       :t('Рамка по умолчанию — «'+skin(s.fallback)+'».','Default frame — '+skin(s.fallback)+'.');
+     copy.append(node('p','note',explanation));
+   }
+   const applied=node('div','applies');
+   for(const [name,id] of events){
+     const specific=usable(id);
+     const value=specific?skin(id):picked>=0?skin(picked):usable(s.preferred)?skin(s.preferred):selectedName;
+     const item=withKids('div','eventStyle',node('small','',name),node('b','',value));
+     if(specific)item.append(node('span','',t('Задано ведущим отдельно','Set separately by streamer')));
+     applied.append(item);
+   }
+   intro.append(applied);
+ }
+ const count=node('div','collectionCount');
+ const total=Array.from({length:6},(_,i)=>i).filter(available).length;
+ count.append(node('h3','',preview?t('Все рамки','All frames'):t('Мои рамки','My frames')));
+ if(!preview){
+   const label=t('Открыто ','Unlocked ')+total+' / 6';
+   const bar=node('progress');bar.max=6;bar.value=total;bar.setAttribute('aria-label',label);
+   count.append(node('span','',label),bar);
+ }else if(state.catalogSlot)count.append(node('span','',state.catalogSlot));
+ const result=[intro,count];
+ if(!preview&&!state.canPick){
+   result.push(node('p','catalogNote',state.online===false
+     ?t('Сейчас доступен просмотр. Чтобы поменять рамку, синхронизируй героя, когда ведущий загрузит кампанию.','Preview only. Sync your hero when the streamer loads the campaign to change frames.')
+     :t('Нажми «Синхронизировать» вверху страницы, чтобы выбрать рамку в активной кампании.','Click Sync at the top to choose a frame in the active campaign.')));
+ }
  for(let i=0;i<6;i++){
-   const bit=1<<i,owned=s.earned&bit,granted=s.granted&bit,locked=(s.locked&bit)&&!owned&&!granted;
-   if(!locked)total++;
-   const box=node('article','record'+(!preview&&locked?' locked':''));
+   const bit=1<<i,locked=!available(i),selected=i===picked,applying=busy&&pickId===i;
+   const box=node('article','record'+(!preview&&locked?' locked':'')+(selected?' equipped':''));
    const frame=node('img');frame.src='assets/skin-'+i+'.png';frame.alt='';frame.width=840;frame.height=268;
    const cardArt=withKids('div','frame',frame,node('b','',d?.hero||user.name));
-   const how=preview?(!catalog?t('Предпросмотр','Preview'):locked?t('За достижение','Achievement required'):t('Базовый','Standard')):owned?t('Заработан','Earned'):granted?t('Открыт ведущим','Granted by streamer'):locked?t('Закрыт','Locked'):t('Доступен','Available');
-   box.append(cardArt,pair(skin(i),how));
-   const needed=entries.filter(a=>a.unlocked===i).map(a=>preview?[a.name,...(a.rules||[])].filter(Boolean).join(' · '):a.name);
-   if(needed.length)box.append(node('p','note',t('Достижение · ','Achievement · ')+needed.join(' · ')));
+   const how=preview?(!catalog?t('Пример','Preview'):locked?t('За достижение','Achievement required'):t('Базовая','Standard')):
+     selected?t('Мой выбор','Selected'):locked?t('Закрыта','Locked'):(s.earned&bit)?t('За достижение','Earned'):(s.granted&bit)?t('От ведущего','Streamer gift'):t('Доступна','Available');
+   box.append(withKids('div','skinLabel',node('h3','',skin(i)),node('span','',how)),cardArt);
+   const goals=entries.filter(a=>a.unlocked===i);
+   if(locked){
+     if(!goals.length)box.append(node('p','note',t('Условия уточни у ведущего.','Ask the streamer how to unlock this frame.')));
+     for(const a of goals){
+       const rules=(a.rules||[]).map(r=>typeof r==='string'?r:r.text).filter(Boolean);
+       box.append(node('p','unlock',t('Открой достижение «','Earn “')+a.name+t('»','”')));
+       if(rules.length)box.append(node('p','note',rules.join(' · ')));
+     }
+   }
    if(!preview&&state.canPick&&!locked){
-     const selected=s.chosen===i;
-     if(selected)box.classList.add('equipped');
-     const pick=button(selected?t('Выбрано','Selected'):t('Применить','Apply'),()=>save(i),'choose');
+     const label=applying?t('Ждём подтверждения игры…','Waiting for the game…'):
+       selected?t('✓ Выбрана для карточек','✓ Selected for cards'):t('Выбрать для карточек','Use on my cards');
+     const pick=button(label,()=>save(i),'choose');
      pick.disabled=selected||busy;
-     pick.setAttribute('aria-label',pick.textContent+' · '+skin(i));
-     box.append(pick);
+     pick.setAttribute('aria-label',label+' · '+skin(i));box.append(pick);
    }
    grid.append(box);
  }
- const label=preview?(account?t('Каталог · ','Catalogue · ')+account:t('Каталог обликов','Skin catalogue')):t('Открыто ','Unlocked ')+total+' / 6';
- const progress=node('div','collectionCount',label);
- if(!preview){
-   const bar=node('progress');bar.max=6;bar.value=total;bar.setAttribute('aria-label',label);
-   progress.append(bar);
- }
- if(preview){
-   const tip=catalog?t('Синхронизируй героя, чтобы увидеть свои награды и выбрать облик.','Sync your hero to see your rewards and choose a skin.'):t('Здесь можно примерить все шесть обликов. Условия открытия появятся при подключении кампании.','Preview all six skins here. Unlock requirements appear when the campaign connects.');
-   return [progress,node('p','catalogNote',tip),grid];
- }
- const intro=node('div','skinInfo');
- const current=(s.chosen??-1)>=0;
- const help=state.canPick?t('Выбор меняет основной облик. Для отдельных событий действуют настройки ведущего.','Your choice sets the default skin. Event settings from the streamer take priority.'):t('Для смены облика синхронизируй героя в активной кампании.','Sync your hero with the active campaign to change skins.');
- const detail=node('div','');
- detail.append(node('b','',t('Мой выбор · ','My choice · ')+(current?skin(s.chosen):t('По умолчанию','Default'))),node('p','note',help));
- intro.append(detail);
- if(current&&state.canPick){
-   const reset=button(t('Сбросить','Reset'),()=>save(-1),'choose');
-   reset.disabled=busy;intro.append(reset);
- }
- return [progress,intro,grid,summary];
+ return [...result,grid];
 }
 function cries(d){
  if(!d.cries.length)return [node('p','total',t('У героя пока нет личных кричалок.','No personal battle cries yet.'))];
@@ -153,7 +207,7 @@ function collections(d){
    Array.from(menu.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
    body.replaceChildren(...sections[i](d));
  }
- t(['Облики','Кричалки','Титулы'],['Skins','Battle cries','Titles']).forEach((v,i)=>menu.append(button(v,()=>choose(i))));
+ t(['Рамки','Кричалки','Титулы'],['Frames','Battle cries','Titles']).forEach((v,i)=>menu.append(button(v,()=>choose(i))));
  choose(collection);
  return [menu,body];
 }
@@ -193,18 +247,29 @@ function updateButton(){
  b.textContent=busy?t('Обновление…','Updating…'):t('Синхронизировать','Sync')+(left?' · '+left+t(' с','s'):'');
  if(!left)clearInterval(pulse);
 }
-function display(){
+function display(render=true){
  if(!user)return;
  const details=$('#syncInfo');
  const current=state.online;
- const info=t('Кампания','Campaign')+' · '+(current?state.active:state.online===false?t('нет связи','offline'):'…');
- details.replaceChildren(node('span',current?'online':'',info));
+ const uncertain=phase==='retry'&&busy||['network','server','access','badReply','limited','timeout'].includes(error);
+ const status=uncertain?t('Связь не подтверждена','Connection unconfirmed'):
+  link==='offline'?t('Игра не на связи','Game offline'):
+  link==='delayed'?t('Ответ игры задерживается','Game response delayed'):
+  link==='unchecked'?t('Последняя кампания','Last campaign'):t('Кампания','Campaign');
+ const info=status+(state.active&&link!=='offline'?' · '+state.active:'');
+ details.replaceChildren(node('span',!uncertain&&link==='live'?'online':'',info));
  if(state.updated)details.append(node('span','',t('Обновлено ','Updated ')+date(state.updated)));
  const slot=$('#profileSlot');
  slot.hidden=!(state.profiles?.length>1);
  slot.disabled=busy;slot.setAttribute('aria-label',t('Сохранённый профиль','Saved profile'));
  slot.replaceChildren(...(state.profiles||[]).map(k=>new Option(k,k,false,k===state.profile)));
  const messages={
+  retry:t('Восстанавливаем связь… Попытка ','Reconnecting… Attempt ')+retryCount+' / 4',
+  server:t('Сервер BLT Hub временно недоступен. Повтори синхронизацию.','BLT Hub is temporarily unavailable. Try syncing again.'),
+  limited:t('Слишком много запросов. Подожди немного и повтори.','Too many requests. Wait a moment and try again.'),
+  access:t('Сервер отклонил запрос. Попробуй войти снова.','The server rejected the request. Try signing in again.'),
+  badReply:t('Ответ сервера получен не полностью. Повтори синхронизацию.','Incomplete server response. Try syncing again.'),
+  unconfirmed:t('Игра пока не подтвердила выбор. Проверь рамку после синхронизации.','The game has not confirmed your choice. Sync to check your frame.'),
   offline:t('Игра сейчас не на связи. Обновить данные можно, когда загружена кампания и включён BLT Hub.','Game offline. Sync is available when a campaign is running with BLT Hub enabled.'),
   ready:t('Кампания подключена. Нажми «Синхронизировать», чтобы загрузить героя.','Campaign connected. Click Sync to load your hero.'),
   done:t('Показаны данные последней синхронизации.','Showing the last synced data.'),
@@ -217,8 +282,9 @@ function display(){
   timeout:t('Ответ игры не получен. Попробуй ещё раз.','The game did not respond. Please retry.'),
   network:t('Нет связи с кабинетом. Попробуй ещё раз.','Cannot reach the hub. Please try again.'),
   stale:t('Данные героя изменились. Синхронизируй его ещё раз.','Your hero changed. Please sync again.'),
-  denied:t('Этот облик недоступен. Обнови коллекцию.','This skin is unavailable. Sync your collection again.'),
-  applied:t('Игра подтвердила смену облика.','The game confirmed the skin change.'),
+  denied:t('Эта рамка недоступна. Обнови коллекцию.','This frame is unavailable. Sync your collection again.'),
+  applied:lastPick===-1?t('Снова действуют настройки ведущего.','Streamer settings restored.'):
+    t('Игра применила рамку «','Game confirmed the “')+skin(lastPick)+t('».','” frame.'),
   cooldown:t('Недавно уже был запрос. Дождись конца отсчёта.','A request was just made. Wait for the countdown to finish.'),
   changed:t('Кампания сменилась. Синхронизируй героя ещё раз.','The campaign changed. Please sync again.'),
   waiting:t('Ждём ответ из игры…','Waiting for the game…'),
@@ -240,17 +306,25 @@ function display(){
  noticeBox.dataset.kind=busy?'busy':['success','applied'].includes(notice)?'ok':['ready','done'].includes(notice)?'info':'warning';
  noticeBox.textContent=notes.filter(Boolean).join(' ');
 
- updateButton();view();
+ updateButton();if(render)view();
 }
 let onExpiry;
 async function load(op,chosen='',initial){
  if(busy||!user)return;
  const stamp=session;
+ pickId=op==='pick'?chosen.id:null;
+ const again=n=>{
+   if(stamp!==session)return;
+   phase='retry';retryCount=n;
+   display(false);
+ };
  busy=true;error='';phase=op==='read'?'loading':'sending';display();
  try{
-   let result=initial??await sync(op,chosen);
+   let result=initial??await sync(op,chosen,again);
    if(stamp!==session)return;
+   received(result);
    if(result.status==='pending'){
+     if(result.active)state.active=result.active;
      if(op==='read'&&result.data?.version===1)state=result;
      phase='waiting';waitStart=Date.now();
      display();
@@ -258,15 +332,17 @@ async function load(op,chosen='',initial){
    for(let n=0;result.status==='pending'&&n<19;n++){
      await new Promise(resolve=>setTimeout(resolve,n<4?1800:3500));
      if(stamp!==session)return;
-     result=await sync('poll');
+     result=await sync('poll','',again);
      if(stamp!==session)return;
-     if(result.status==='pending')display();
+     received(result);
+     phase='waiting';
+     if(result.status==='pending')display(false);
    }
    if(stamp!==session)return;
    if(result.status==='pending'){state.canPick=false;error='timeout';return}
    if(op==='pick'&&!result.profiles){
     state.canPick=false;
-    if(result.status==='offline'){state.online=false;state.status='offline'}
+    if(result.status==='offline'){state.online=false;state.status='offline';received({online:false})}
     else error=result.status==='stale'?'stale':'failed';
     return;
   }
@@ -275,6 +351,7 @@ async function load(op,chosen='',initial){
    state=result;
    if((op==='pick'||op==='sync')&&result.status==='ready')state.status='changed';
    if(op==='pick'&&result.status==='done')state.status=result.data?.styles?.chosen===chosen.id&&result.profile===chosen.slot&&result.sameWorld?'applied':'stale';
+   if(op==='pick'&&state.status==='applied')lastPick=chosen.id;
    if((op==='sync'||phase==='waiting')&&op!=='pick'&&result.status==='done'){
      state.status=result.sameWorld?'success':'changed';
    }
@@ -284,12 +361,16 @@ async function load(op,chosen='',initial){
  }catch(e){
    if(stamp!==session)return;
    if(e.message==='expired')onExpiry();
-   else error='network';
- }finally{if(stamp===session){busy=false;display()}}
+   else{
+     error=['badReply','server','limited','unconfirmed','invalid','access'].includes(e.message)?e.message:'network';
+     state.canPick=false;
+     link='unknown';
+   }
+ }finally{if(stamp===session){busy=false;pickId=null;display()}}
 }
 export function localize(value){lang=value;display()}
 export function connect(account,expired,initial){
- ++session;
+ ++session;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
  user=account;onExpiry=expired;state={};busy=false;page=3;collection=0;cooldown=0;error='';
  clearInterval(pulse);
  document.body.classList.toggle('signed',!!user);
@@ -300,3 +381,9 @@ export function connect(account,expired,initial){
  $('#profileSlot').onchange=e=>load('read',e.target.value);
  load('read','',initial);
 }
+
+// A browser coming back online may have missed the last acknowledgement.
+// Only read the result. Never replay a previous action on the user's behalf.
+window.addEventListener('online',()=>{
+ if(user&&!busy&&['network','server','badReply','unconfirmed','timeout'].includes(error))load('read');
+});

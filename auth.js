@@ -1,4 +1,4 @@
-import { CLIENT_ID, BASE, API_KEY } from './config.js?v=sync5';
+import { CLIENT_ID, BASE, API_KEY } from './config.js?v=hub6';
 
 const ROOT='https://xjonikx.github.io/BLTHub/';
 const OAUTH='https://id.twitch.tv/oauth2/';
@@ -19,11 +19,32 @@ export async function begin(){
   catch{fail('storage')}
   location.assign(OAUTH+'authorize?'+args);
 }
-async function request(url,options){
-  const res=await fetch(url,{...options,signal:AbortSignal.timeout(16000),cache:'no-store',
+async function request(url,options,timeout=16000){
+  const res=await fetch(url,{...options,signal:AbortSignal.timeout(timeout),cache:'no-store',
     credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
-  if(!res.ok)fail([401,403].includes(res.status)?'expired':'network');
-  return res.json();
+  if(!res.ok){
+    if(res.status===401||res.status===403)fail(url.includes('/rest/v1/rpc/')?'access':'expired');
+    if(res.status===429)fail('limited');
+    if(res.status>=500||res.status===408)fail('server');
+    fail('invalid');
+  }
+  try{return await res.json()}catch{fail('badReply')}
+}
+function temporary(e){
+  return e instanceof TypeError||['TimeoutError','AbortError'].includes(e.name)
+    ||['server','badReply','limited'].includes(e.message);
+}
+async function recover(task,valid,notify){
+  const delays=[550,1200,2400,4800];
+  for(let n=0;;n++){
+    if(!valid())fail('cancelled');
+    try{return await task()}catch(e){
+      if(!temporary(e)||n===delays.length)throw e;
+      notify?.(n+1);
+      const ms=e.message==='limited'?Math.max(4000,delays[n]):delays[n];
+      await new Promise(resolve=>setTimeout(resolve,ms+Math.random()*180));
+    }
+  }
 }
 const SESSION='blthub.tab.v1';
 let current,timer,initial;
@@ -56,7 +77,7 @@ async function resume(expire){
   }
   // Confirm the session before displaying the account. Reuse this response in the panel.
   try{
-    const panel=await rpc(s.ticket,'read');
+    const panel=await recover(()=>rpc(s.ticket,'read'),()=>s.until>Date.now());
     if(!panel?.status||panel.status==='expired'||panel.status==='closed')fail('expired');
     current={ticket:s.ticket,until:s.until,account:s.account};
     initial=panel;
@@ -80,16 +101,38 @@ async function ticket(token,id){
 }
 function rpc(session,op,chosen=''){
   return request(BASE+'/rest/v1/rpc/hub_panel',{method:'POST',
-    headers:{apikey:API_KEY,'Content-Type':'application/json'},body:JSON.stringify({ticket:session,op,chosen})});
+    headers:{apikey:API_KEY,'Content-Type':'application/json'},body:JSON.stringify({ticket:session,op,chosen})},7500);
 }
-export async function sync(op,chosen){
+export async function sync(op,chosen,notify){
   const s=current;
   if(!s)fail('expired');
-  const data=op==='pick' ? await request(BASE+'/rest/v1/rpc/hub_pick',{method:'POST',
-    headers:{apikey:API_KEY,'Content-Type':'application/json'},
-    body:JSON.stringify({ticket:s.ticket,slot_name:chosen.slot,revision:chosen.revision,choice:chosen.id})})
-    : await rpc(s.ticket,op,chosen);
-  if(current!==s||data?.status==='expired')fail('expired');
+  const valid=()=>current===s;
+  // A retry shares its original request id. Picks are never submitted twice.
+  const key=op==='sync'?'sync:'+crypto.randomUUID():chosen;
+  async function get(action,arg){
+    const used=s.ticket;
+    const value=await rpc(used,action,arg);
+    if(!value?.status)fail('badReply');
+    if(value.status==='expired'&&valid()&&used!==s.ticket)fail('server');
+    return value;
+  }
+  let data;
+  if(op==='pick'){
+    try{
+      data=await request(BASE+'/rest/v1/rpc/hub_pick',{method:'POST',
+        headers:{apikey:API_KEY,'Content-Type':'application/json'},
+        body:JSON.stringify({ticket:s.ticket,slot_name:chosen.slot,revision:chosen.revision,choice:chosen.id})},7500);
+      if(!data?.status)fail('badReply');
+    }catch(e){
+      if(!temporary(e))throw e;
+      notify?.(1);
+      await new Promise(resolve=>setTimeout(resolve,750));
+      data=await recover(()=>get('poll',''),valid,notify);
+      if(data.status==='done'&&data.updated===chosen.revision)fail('unconfirmed');
+    }
+  }else data=await recover(()=>get(op,key),valid,notify);
+  if(!valid())fail('cancelled');
+  if(data.status==='expired'||data.status==='closed')fail('expired');
   return data;
 }
 export async function finish(expire){
