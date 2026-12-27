@@ -3,7 +3,7 @@ import * as auth from './auth.js?v=hall10';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
 const words = {
-  ru:{diagnostics:'Диагностика связи',guide:'Гайды',classes:'Классы',perks:'Калькулятор перков',leaders:'Лидерборды',population:'Зарегистрировано персонажей',
+  ru:{diagnostics:'Диагностика связи',guide:'Гайды',classes:'Классы',perks:'Калькулятор перков',leaders:'Лидерборды',population:'Зарегистрировано игроков',
     title:'BLT Hub · Mount & Blade II: Bannerlord', about:'О проекте', privacy:'Конфиденциальность',
     language:'Язык', motto:'Твой путь. Твоя история.', login:'Войти через Twitch',
     connected:'Вы вошли через Twitch', logout:'Выйти', players:'Игроки',cabinet:'Кабинет',enter:'В кабинет',
@@ -12,7 +12,7 @@ const words = {
       'BLT Hub — личный кабинет зрителя Bannerlord Twitch. Войди с учётной записью из чата и нажми «Синхронизировать», когда ведущий загрузит кампанию.'
     ],
     privacyBody:[
-      'После синхронизации игры профиль открыт по нику Twitch. На сайте видны имя героя, класс, уровень, титул, игровая статистика, достижения и коллекция. В рейтинге донатов показано игровое золото за прямые донаты. Суммы платежей и сообщения не публикуются.',
+      'После синхронизации игры профиль открыт по нику Twitch. На сайте видны имя героя, класс, уровень, титул, игровая статистика, достижения и коллекция. В рейтинге богатства виден текущий запас золота. В рейтинге донатов показано игровое золото за прямые донаты. Суммы платежей и сообщения не публикуются.',
       'Для входа BLT Hub получает твой идентификатор, имя и аватар Twitch. Доступ к чату, личным сообщениям и почте не требуется.',
       'Для проверки входа токен Twitch передаётся серверу BLT Hub. По кнопке синхронизации сохраняются последние данные героя для твоего Twitch ID в каждом профиле. Они доступны и после выхода из игры. При выборе рамки игра проверяет доступ и сохраняет твой выбор. Вкладка хранит временный ключ BLT Hub до выхода или окончания сеанса. Обновление страницы сохраняет вход.'
     ],
@@ -23,7 +23,7 @@ const words = {
     unconfigured:'Вход через Twitch пока недоступен.',
     revoke:'Выход выполнен на устройстве. Twitch не подтвердил отзыв токена.'
   },
-  en:{diagnostics:'Connection diagnostics',guide:'Guides',classes:'Classes',perks:'Perk calculator',leaders:'Leaderboards',population:'Registered characters',
+  en:{diagnostics:'Connection diagnostics',guide:'Guides',classes:'Classes',perks:'Perk calculator',leaders:'Leaderboards',population:'Registered players',
     title:'BLT Hub · Mount & Blade II: Bannerlord',about:'About',privacy:'Privacy',language:'Language',
     motto:'Your path. Your story.', login:'Sign in with Twitch',connected:'Signed in with Twitch',
     logout:'Sign out',players:'Players',cabinet:'Dashboard',enter:'My dashboard',close:'Close',
@@ -31,7 +31,7 @@ const words = {
       'BLT Hub is your viewer profile for Bannerlord Twitch. Sign in with the Twitch account you use in chat, then click Sync when the streamer loads the campaign.'
     ],
     privacyBody:[
-      'After game sync your hero name, title, class, level, stats, achievements and collection are public under your Twitch login. The donations leaderboard shows in-game gold from direct donations. Payment amounts and messages stay private.',
+      'After game sync your hero name, title, class, level, stats, achievements and collection are public under your Twitch login. The wealth leaderboard shows current gold balances. The donations leaderboard shows in-game gold from direct donations. Payment amounts and messages stay private.',
       'BLT Hub uses your Twitch ID, display name and avatar. It does not request access to chat, whispers or email.',
       'BLT Hub verifies your Twitch token on the server. Sync saves the latest hero data for your Twitch ID in each profile, even when the game closes. The game verifies and saves your frame choice. A temporary BLT Hub key in this tab keeps you signed in across reloads until you sign out or the session expires.'
     ],

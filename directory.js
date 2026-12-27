@@ -19,10 +19,10 @@ export async function population(){
  catch{box.querySelector('b').textContent='—';box.hidden=false}
 }
 const boards={
- donations:['Донаты','Donations'],
+ gold:['Самые богатые игроки','Richest players'],
  TotalKills:['Убийства','Kills'],Battles:['Сражения','Battles'],TotalHeroKills:['Победы над героями','Hero kills'],
  TotalTournamentFinalWins:['Чемпионства','Tournament wins'],TotalViewerKills:['Победы над зрителями','Viewer kills'],
- TotalBowKills:['Убийства из лука','Bow kills'],awards:['Достижения','Achievements'],unlocked:['Коллекция','Collection']
+ TotalBowKills:['Убийства из лука','Bow kills'],awards:['Достижения','Achievements'],unlocked:['Коллекция','Collection'],donations:['Донаты','Donations']
 };
 let run=0;
 function arrow(step,title,go){
@@ -47,13 +47,14 @@ function ladder(data,lang,t){
  function show(step=0){
   sel.selectedIndex=(sel.selectedIndex+step+keys.length)%keys.length;
   url.searchParams.set('metric',sel.value);history.replaceState(null,'',url);
-  const gold=sel.value==='donations',rows=data.boards[sel.value]||[];
+  const score=sel.value==='gold'?t('Золото','Gold'):sel.value==='donations'?t('Золото за донаты','Donation gold'):t('Результат','Score');
+  const rows=data.boards[sel.value]||[];
   list.replaceChildren();
   const head=el('div','rank columns');
-  head.append(el('b','','#'),el('span','',t('Персонаж','Character')),el('strong','',gold?t('Золото за донаты','Donation gold'):t('Результат','Score')));
+  head.append(el('b','','#'),el('span','',t('Персонаж','Character')),el('strong','',score));
   list.append(head);
   rows.slice(0,10).forEach((v,i)=>list.append(entry(v,i+1,Number(v.score).toLocaleString(lang))));
-  if(!rows.length)list.append(el('p','empty',gold?t('В кампании пока нет начислений за прямые донаты.','No direct donation gold recorded in this campaign.'):t('Пока нет результатов','No results yet')));
+  if(!rows.length)list.append(el('p','empty',sel.value==='donations'?t('В кампании пока нет начислений за прямые донаты.','No direct donation gold recorded in this campaign.'):t('Пока нет результатов','No results yet')));
  }
  controls.append(arrow(-1,t('Предыдущий рейтинг','Previous leaderboard'),show),sel,arrow(1,t('Следующий рейтинг','Next leaderboard'),show));
  controls.onkeydown=e=>{
