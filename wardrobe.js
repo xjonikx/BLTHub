@@ -45,21 +45,6 @@ function preset(i){
   glow:18,shine:i<10,sparks:i<10,pulse:false,enter:true,opacity:100,shade:85,
   zoom:100,x:50,y:i===22||i===23?0:i===24?18:50};
 }
-function loadStyle(key){
- try{
-  const data=JSON.parse(localStorage.getItem(key));
-  if(!data)return null;
-  const s=preset(0);
-  for(const [k,v] of Object.entries(s)){
-   const value=data[k];
-   if(typeof v!==typeof value)return null;
-   if(typeof v==='number'&&(!Number.isInteger(value)||value<limits[k][0]||value>limits[k][1]))return null;
-   if(typeof v==='string'&&!/^#[a-f0-9]{6}$/i.test(value))return null;
-   s[k]=value;
-  }
-  return s;
- }catch{return null}
-}
 function node(tag,cls='',text){
  const el=document.createElement(tag);el.className=cls;
  if(text!=null)el.textContent=text;
@@ -115,126 +100,162 @@ function paint(box,s){
   layers.append(sparks);
  }
  const rim=node('div','rim');
- if(s.frame){
+ if(s.frame||s.glow){
   rim.innerHTML=edging(s.frame);
-  rim.style.boxShadow='inset 0 0 0 '+s.border+'px var(--ink),inset 0 0 '+s.glow+'px '+s.color+'66';
+  rim.style.boxShadow='inset 0 0 0 '+(s.frame?s.border:0)+'px var(--ink),inset 0 0 '+s.glow+'px '+s.color+'66';
  }
  if(s.pulse)layers.append(node('div','dangerGlow'));
- layers.append(rim,emblem(s.badge));
+ layers.append(rim);if(s.badge)layers.append(emblem(s.badge-1));
  box.prepend(layers);
 }
-const keyFor=account=>'blthub.look.v1.'+account.login.toLowerCase();
+
+const names=[
+ ['Сталь','Steel'],['Филигрань','Filigree'],['Кристалл','Crystal'],
+ ['Корона','Crown'],['Щит','Shield'],['Клинки','Blades'],['Звезда','Star'],
+ ['Блик','Shine'],['Искры','Sparks'],['Пульсация','Pulse'],['Появление','Entrance'],['Свечение','Glow']
+];
+export function describeItem(i,lang){
+ const n=lang==='ru'?0:1;
+ return i<26?art[i][1+n]:names[i-26][n];
+}
+function decode(code){
+ const i=code&31;
+ return {...preset(i),color:'#ffda8b',frame:(code>>5)&3,badge:(code>>7)&7,
+  shine:!!(code&1024),sparks:!!(code&2048),pulse:!!(code&4096),enter:!!(code&8192),glow:code&16384?24:0};
+}
+function parts(code){
+ const s=decode(code),ids=[s.art];
+ if(s.frame)ids.push(25+s.frame);
+ if(s.badge)ids.push(28+s.badge);
+ for(let i=0;i<5;i++)if(code&(1024<<i))ids.push(33+i);
+ return ids;
+}
+export function dress(box,code,hero){
+ if(Number.isInteger(code)&&code>=0&&parts(code).every(i=>hero.library?.[i]?.done||hero.unlocked?.includes(i)))paint(box,decode(code));
+}
+export function publicItems(ids,lang){
+ const grid=node('div','artGrid');
+ for(const i of ids){
+  const tile=node('div','swatch');
+  if(i<26)tile.append(picture(i,true));
+  tile.append(node('span','',describeItem(i,lang)));
+  grid.append(tile);
+ }
+ return grid;
+}
 let draft,group=0;
 export function clearDraft(){draft=null;group=0}
-export function dress(box,account){paint(box,loadStyle(keyFor(account)))}
-export function wardrobe(hero,account,lang){
- const ru=lang==='ru',t=(a,b)=>ru?a:b;
- const key=keyFor(account);
- const name=i=>art[i][ru?1:2];
- const s=draft??=loadStyle(key)??preset(0);
+export function wardrobe(hero,account,lang,api){
+ const t=(ru,en)=>lang==='ru'?ru:en;
+ const key=JSON.stringify([account.login,api.slot,hero?.heroId]);
+ const library=hero?.library||[],open=i=>!!library[i]?.done;
+ const first=library.findIndex((e,i)=>i<26&&e.done);
+ if(draft?.key!==key)draft={key,code:hero?.look>=0?hero.look:Math.max(first,0)};
+ const title=i=>describeItem(i,lang);
+ function lock(i){
+  if(open(i))return '';
+  const def=hero?.achievements.find(a=>a.id===library[i]?.id);
+  if(!def)return library.length?t('Недоступно','Unavailable'):t('Нужна синхронизация','Sync required');
+  const req=def.rules.map(r=>api.ruleName(r)+(r.goal==null?'':' · '+t('сейчас ','now ')+r.now));
+  if(def.before)req.unshift(hero.achievements.find(a=>a.id===def.before)?.name);
+  return req.filter(Boolean).join(' · ')||def.name;
+ }
  const root=node('section','atelier'),tools=node('div','tailor'),gallery=node('div','swatches');
  const preview=node('div','sample'),caption=node('div','sampleName');
  caption.append(node('strong','',hero?.hero||account.name),node('span','',hero?.title||hero?.role||'Twitch'));
  preview.append(caption);
- const head=node('div','lookHead'),title=node('h3');
- head.append(title,btn(t('Стиль из конструктора','Use original style'),()=>{
-  Object.assign(s,preset(s.art));update();
- },'original'));
- const feedback=node('div','lookStatus');
- feedback.setAttribute('role','status');
- function save(reset){
-  try{
-   if(reset){localStorage.removeItem(key);Object.assign(s,preset(0));update()}
-   else localStorage.setItem(key,JSON.stringify(s));
-   const box=document.querySelector('.hero');
-   if(box)dress(box,account);
-   feedback.textContent=reset?t('Стандартное оформление восстановлено.','Default appearance restored.'):
-    box?t('Карточка героя обновлена.','Hero card updated.'):t('Сохранено. Карточка появится после синхронизации.','Saved. Sync to see your hero card.');
-  }catch{feedback.textContent=t('Браузер запретил сохранение.','Storage is blocked by your browser.')}
- }
+ const head=node('div','lookHead'),name=node('h3');
+ head.append(name,btn(t('Мой набор','My design'),()=>{draft.code=hero?.look>=0?hero.look:Math.max(first,0);update()},'original'));
+ const feedback=node('div','lookStatus');feedback.setAttribute('role','status');
  const actions=node('div','lookActions');
- actions.append(btn(t('Применить в кабинете','Apply to profile'),()=>save(false),'choose applyLook'),
-  btn(t('Вернуть стандартное','Restore default'),()=>save(true),'original'));
+ const apply=btn(t('Применить в игре','Apply in game'),()=>api.equip(draft.code),'choose applyLook');
+ actions.append(apply);
+ if(hero?.look>=0){
+  const reset=btn(t('Снять набор','Unequip'),()=>api.equip(-1),'original');
+  reset.disabled=!api.enabled;actions.append(reset);
+ }
  const demo=node('div','demo');
  demo.append(head,preview,actions,feedback);
- tools.append(node('p','lookHelp',t('Меняет карточку героя в этом браузере. Игровые уведомления настраиваются во вкладке «Рамки в игре».','Customize your hero card in this browser. For notifications, use In-game frames.')),demo);
- const inputs=new Map(),choices=[];
- function options(key,label,names){
-  const row=node('div','lookChoices '+key+'Choices');
+ tools.append(node('p','lookHelp',t('Один набор для кричалок, серий убийств, достижений и карточки в боевом оверлее. Закрытые предметы можно примерить.','One design for battle cries, streaks, achievements and the battle overlay. You can try on locked items.')),demo);
+ const picks=[];
+ function choice(wrap,label,id,mask,value,icon){
+  const b=btn('',()=>{draft.code=(draft.code&~mask)|((mask>=1024&&(draft.code&mask))?0:value);update()});
+  if(icon)b.append(icon);
+  b.append(node('span','',label));
+  if(id>=0&&!open(id)){b.classList.add('sealed');b.title=lock(id);b.setAttribute('aria-label',label+' · '+lock(id))}
+  wrap.append(b);picks.push({b,mask,value});
+ }
+ for(const [label,start,n,shift] of [[t('Рамка','Frame'),26,3,5],[t('Эмблема','Emblem'),29,4,7],[t('Эффекты','Effects'),33,5,10]]){
+  const row=node('div','lookChoices '+(start===26?'frameChoices':'badgeChoices five'));
   tools.append(node('h4','',label),row);
-  names.forEach((v,i)=>{
-   const b=btn(v,()=>{s[key]=i;update()});
-   if(key==='badge')b.prepend(emblem(i));
-   else if(i){
-    const sample=node('div','rim');
-    sample.innerHTML=edging(i);b.prepend(sample);
-   }
-   row.append(b);choices.push([b,key,i]);
-  });
+  for(let i=start===33?1:0;i<=n;i++){
+   const id=i?start+i-1:-1;
+   let icon;
+   if(i&&start===26){icon=node('div','rim');icon.innerHTML=edging(i)}
+   if(i&&start===29)icon=emblem(i-1);
+   const bit=1<<(9+i);
+   choice(row,i?title(id):t('Нет','None'),id,start===33?bit:n===3?96:896,start===33?bit:i<<shift,icon);
+  }
  }
- options('frame',t('Рамка','Frame'),t(['Без рамки','Сталь','Филигрань','Кристалл'],['None','Steel','Filigree','Crystal']));
- options('badge',t('Эмблема','Emblem'),t(['Корона','Щит','Клинки','Звезда'],['Crown','Shield','Blades','Star']));
- function field(parent,k,label,kind='range'){
-  const wrap=node('label','lookField '+kind),input=node('input'),out=node('output');
-  input.type=kind;
-  if(kind==='range')[input.min,input.max]=limits[k];
-  input.name=k;
-  input.oninput=()=>{
-   s[k]=kind==='checkbox'?input.checked:kind==='color'?input.value:input.valueAsNumber;
-   update();
-  };
-  wrap.append(node('span','',label),input);
-  if(kind==='range')wrap.append(out);
-  inputs.set(k,{wrap,input,out});
-  parent.append(wrap);
+ const sharing=node('section','shareBox');
+ const existing=api.sharing;
+ sharing.append(node('h4','',t('Публичный профиль','Public profile')+' · @'+account.login));
+ if(existing){
+  const link=node('a','',t('Открыть профиль','View profile')+' · '+existing.slot);
+  link.href='/BLTHub/@'+encodeURIComponent(existing.login);link.target='_blank';link.rel='noopener';
+  sharing.append(link);
+  if(existing.here&&existing.banner>=0)sharing.append(btn(t('Загрузить шапку','Load banner'),()=>{draft.code=existing.banner;update()},'original'));
  }
- const fx=node('div','effects');
- tools.append(node('h4','',t('Эффекты','Effects')),fx);
- for(const [k,a,b] of [['shine','Блик','Shine'],['sparks','Искры','Sparks'],['pulse','Пульсация','Pulse'],['enter','Появление','Entrance']])
-  field(fx,k,t(a,b),'checkbox');
- const fine=node('details','adjust');
- fine.append(node('summary','',t('Цвета, свечение и положение фона','Colors, glow and framing')));
- const colors=node('div','dyes');fine.append(colors);
- field(colors,'color',t('Акцент','Accent'),'color');field(colors,'base',t('Подложка','Base'),'color');
- for(const [k,a,b] of [['glow','Свечение','Glow'],['border','Толщина рамки','Frame width'],['radius','Скругление','Corners'],
-  ['shade','Затемнение','Shading'],['opacity','Яркость фона','Image opacity'],['zoom','Масштаб','Zoom'],['x','По горизонтали','Horizontal'],['y','По вертикали','Vertical']])
-  field(fine,k,t(a,b));
- tools.append(fine);
+ sharing.append(node('p','lookHelp',t('По ссылке будут видны имя героя, класс, уровень, титул, статистика, достижения и открытые предметы выбранной кампании. Данные обновятся при синхронизации.','The link shows your hero name, class, level, title, statistics, achievements and unlocks for the selected campaign. Sync to update them.')));
+ const message=node('p','lookStatus');message.setAttribute('role','status');
+ const publish=btn((existing?.here?t('Обновить шапку','Update banner'):t('Опубликовать профиль','Publish profile'))+' · '+(api.slot||'—'),()=>share('publish',draft.code),'choose');
+ const plain=btn(t('Опубликовать без шапки','Publish without banner'),()=>share('publish',-1),'original');
+ const hide=btn(t('Скрыть профиль','Hide profile'),()=>share('hide',-1),'original');
+ const change=node('div','lookActions');
+ change.append(publish);
+ if(existing)change.append(hide);
+ if(hero)change.append(plain);
+ sharing.append(change,message);tools.append(sharing);
+ let sending=false;
+ async function share(action,code){
+  if(sending)return;
+  sending=true;update();
+  try{await api.share(action,code)}
+  catch{message.textContent=t('Изменение не подтверждено. Обнови кабинет.','Change unconfirmed. Refresh your profile.')}
+  finally{sending=false;update()}
+ }
  const filters=node('div','artGroups'),grid=node('div','artGrid');
- gallery.append(node('h3','',t('Фоны','Backgrounds')+' · '+art.length),filters,grid);
- const groups=t(['Все','Герои','Пейзажи','Классы','TAOM'],['All','Heroes','Scenery','Classes','TAOM']);
+ gallery.append(node('h3','',t('Фоны','Backgrounds')+' · '+library.slice(0,26).filter(x=>x.done).length+' / 26'),filters,grid);
+ const groups=t(['Все','Герои','Пейзажи','Классы','TAOM','Открытые'],['All','Heroes','Scenery','Classes','TAOM','Unlocked']);
  groups.forEach((label,i)=>filters.append(btn(label,()=>{group=i;filter()})));
  const tiles=art.map((_,i)=>{
-  const b=btn('',()=>{
-   const p=preset(i),original=preset(s.art);
-   // Follow each illustration's palette until the viewer customizes it.
-   const custom=Object.keys(original).some(k=>s[k]!==original[k]);
-   Object.assign(s,custom?{art:i,x:p.x,y:p.y,zoom:100}:p);
-   update();
-  },'swatch');
-  b.append(picture(i,true),node('span','',name(i)));
-  grid.append(b);return b;
+  choice(grid,title(i),i,31,i,picture(i,true));
+  const b=grid.lastChild;b.classList.add('swatch');
+  if(!open(i))b.append(node('small','',lock(i)));
+  return b;
  });
+ const blank=node('p','note',t('Пока нет открытых фонов.','No backgrounds unlocked yet.'));gallery.append(blank);
  function filter(){
   [...filters.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(group===i)));
-  tiles.forEach((b,i)=>b.hidden=group!==0&&group!==(i<6?1:i<10?2:i<22?3:4));
+  tiles.forEach((b,i)=>b.hidden=group===5?!open(i):group!==0&&group!==(i<6?1:i<10?2:i<22?3:4));
+  blank.hidden=tiles.some(b=>!b.hidden);
  }
  function update(){
-  title.textContent=name(s.art);feedback.textContent='';
-  for(const [k,{input,wrap,out}] of inputs){
-   if(input.type==='checkbox')input.checked=s[k];
-   else input.value=s[k];
-   out.value=s[k]+(limits[k]?.[1]>=100?'%':'');
-   wrap.hidden=(['zoom','x','y'].includes(k)&&s.art<6)||(!s.frame&&['glow','border'].includes(k));
-   input.disabled=['x','y'].includes(k)&&s.art>=7&&s.art<=9&&s.zoom===100;
-  }
-  choices.forEach(([b,k,i])=>b.setAttribute('aria-pressed',String(s[k]===i)));
-  tiles.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===s.art)));
+  const s=decode(draft.code),blocked=parts(draft.code).filter(i=>!open(i));
+  name.textContent=title(s.art);
+  picks.forEach(({b,mask,value})=>b.setAttribute('aria-pressed',String((draft.code&mask)===value)));
   paint(preview,s);
-  if(s.enter&&(preview.dataset.art!==String(s.art)||!preview.dataset.enter)&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  if(s.enter&&preview.dataset.code!==String(draft.code)&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
    preview.animate([{opacity:0,transform:'translateY(-25px)'},{opacity:1,transform:'none'}],{duration:320,easing:'ease-out'});
-  preview.dataset.art=s.art;preview.dataset.enter=s.enter?'yes':'';
+  preview.dataset.code=draft.code;
+  const same=hero?.look===draft.code;
+  apply.disabled=!api.enabled||!!blocked.length||same||sending;
+  apply.textContent=same?t('Выбрано в игре','Equipped'):t('Применить в игре','Apply in game');
+  plain.disabled=hide.disabled=sending||api.busy;
+  publish.disabled=plain.disabled||!hero||!!blocked.length;
+  feedback.textContent=!library.length?t('Синхронизируй героя, чтобы проверить достижения.','Sync your hero to check unlocks.'):
+   blocked.length?t('Закрыто · ','Locked · ')+blocked.map(i=>title(i)+' — '+lock(i)).join(' • '):
+   !api.enabled&&!api.busy?t('Для применения синхронизируй активную кампанию.','Sync the active campaign to equip.'):'';
  }
- root.append(tools,gallery);
- filter();update();return [root];
+ root.append(tools,gallery);filter();update();return [root];
 }

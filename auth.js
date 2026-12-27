@@ -1,4 +1,4 @@
-import { CLIENT_ID, BASE, API_KEY } from './config.js?v=art7';
+import { CLIENT_ID, BASE, API_KEY } from './config.js?v=live8';
 
 const ROOT='https://xjonikx.github.io/BLTHub/';
 const OAUTH='https://id.twitch.tv/oauth2/';
@@ -117,9 +117,9 @@ export async function sync(op,chosen,notify,once=false){
     return value;
   }
   let data;
-  if(op==='pick'){
+  if(op==='pick'||op==='equip'){
     try{
-      data=await request(BASE+'/rest/v1/rpc/hub_pick',{method:'POST',
+      data=op==='equip'?await design('equip',chosen.slot,chosen.revision,chosen.id):await request(BASE+'/rest/v1/rpc/hub_pick',{method:'POST',
         headers:{apikey:API_KEY,'Content-Type':'application/json'},
         body:JSON.stringify({ticket:s.ticket,slot_name:chosen.slot,revision:chosen.revision,choice:chosen.id})},7500);
       if(!data?.status)fail('badReply');
@@ -194,4 +194,46 @@ export async function logout(){
   : Promise.resolve({ok:true})
   ]);
   if(closed.status==='rejected'||revoked.status==='rejected'||!revoked.value.ok)fail('revoke');
+}
+
+export async function design(action,slot,revision,choice){
+ const s=current;
+ if(!s)fail('expired');
+ const data=await request(BASE+'/rest/v1/rpc/hub_design',{method:'POST',
+  headers:{apikey:API_KEY,'Content-Type':'application/json'},
+  body:JSON.stringify({ticket:s.ticket,slot_name:slot??null,revision:revision??null,choice,action})},7500);
+ if(!current||current!==s||data?.status==='expired')fail('expired');
+ return data;
+}
+export function lookup(nickname){
+ return request(BASE+'/rest/v1/rpc/hub_visit',{method:'POST',
+  headers:{apikey:API_KEY,'Content-Type':'application/json'},body:JSON.stringify({nickname})});
+}
+// Only keep a subscription while this tab has an outstanding job.
+export function watch(id){
+ if(!/^[a-f0-9-]{36}$/.test(id))return null;
+ const topic='realtime:blt-v-'+id;
+ let ws,waiting,timer,heartbeat,ready=false,woken=false;
+ const send=(key,event,payload,ref)=>ws.send(JSON.stringify({topic:key,event,payload,ref}));
+ function finish(){clearTimeout(timer);waiting?.();waiting=null}
+ function stop(){clearInterval(heartbeat);ready=false;ws?.close();finish()}
+ try{
+  ws=new WebSocket(BASE.replace('https:','wss:')+'/realtime/v1/websocket?vsn=1.0.0&apikey='+encodeURIComponent(API_KEY));
+  ws.onopen=()=>{
+   send(topic,'phx_join',{config:{broadcast:{self:false,ack:false},presence:{enabled:false},postgres_changes:[],private:false}},'1');
+   heartbeat=setInterval(()=>{if(ws.readyState===1)send('phoenix','heartbeat',{},String(Date.now()))},20000);
+  };
+  ws.onmessage=e=>{
+   let m;try{m=JSON.parse(e.data)}catch{return}
+   if(m.topic!==topic)return;
+   if(m.event==='phx_reply'&&m.payload?.status==='ok')ready=true;
+   else if(m.event==='broadcast'&&m.payload?.event==='wake'){woken=true;finish()}
+   else stop();
+  };
+  ws.onclose=()=>{clearInterval(heartbeat);ready=false;finish()};
+ }catch{return null}
+ return {stop,wait(ms){return new Promise(resolve=>{
+  if(woken){resolve();return}
+  waiting=resolve;timer=setTimeout(finish,ready?Math.max(ms,4500):ms);
+ }) .then(()=>{woken=false})}};
 }

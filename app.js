@@ -1,5 +1,5 @@
-import {connect,localize} from './panel.js?v=art7';
-import * as auth from './auth.js?v=art7';
+import {connect,localize,visit} from './panel.js?v=live8';
+import * as auth from './auth.js?v=live8';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
 const words = {
@@ -12,6 +12,7 @@ const words = {
       'BLT Hub — личный кабинет зрителя Bannerlord Twitch. Войди с учётной записью из чата и нажми «Синхронизировать», когда ведущий загрузит кампанию.'
     ],
     privacyBody:[
+      'Только после публикации по твоему нику Twitch будут видны имя, титул, класс, уровень, статистика, достижения и открытое оформление выбранной кампании. Профиль можно скрыть в любой момент.',
       'Для входа BLT Hub получает твой идентификатор, имя и аватар Twitch. Доступ к чату, личным сообщениям и почте не требуется.',
       'Для проверки входа токен Twitch передаётся серверу BLT Hub. По кнопке синхронизации сохраняются последние данные героя для твоего Twitch ID в каждом профиле. Они доступны и после выхода из игры. При выборе рамки игра проверяет доступ и сохраняет твой выбор. Вкладка хранит временный ключ BLT Hub до выхода или окончания сеанса. Обновление страницы сохраняет вход.'
     ],
@@ -30,6 +31,7 @@ const words = {
       'BLT Hub is your viewer profile for Bannerlord Twitch. Sign in with the Twitch account you use in chat, then click Sync when the streamer loads the campaign.'
     ],
     privacyBody:[
+      'Publishing makes your selected campaign’s hero name, title, class, level, stats, achievements and unlocks visible under your Twitch login. You can hide the profile at any time.',
       'BLT Hub uses your Twitch ID, display name and avatar. It does not request access to chat, whispers or email.',
       'BLT Hub verifies your Twitch token on the server. Sync saves the latest hero data for your Twitch ID in each profile, even when the game closes. The game verifies and saves your frame choice. A temporary BLT Hub key in this tab keeps you signed in across reloads until you sign out or the session expires.'
     ],
@@ -107,6 +109,12 @@ $('#logout').onclick=async()=>{
 };
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 translate(lang);
+const route=location.pathname.match(/^\/BLTHub\/@([a-z0-9_]{1,25})$/i);
+if(route){
+ $('#guest').hidden=true;
+ document.body.classList.add('signed');
+ await visit(route[1]);
+}else{
 if (location.search || location.hash || auth.saved()) status('busy');
 try {
   const user=await auth.finish(expire);
@@ -115,3 +123,5 @@ try {
   login.disabled=!auth.configured;
   if(!auth.configured) $('#login').setAttribute('aria-describedby','status');
 } catch(e){error(e)}
+
+}

@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft} from './wardrobe.js?v=art7';
-import {sync} from './auth.js?v=art7';
+import {wardrobe,dress,clearDraft,publicItems,describeItem} from './wardrobe.js?v=live8';
+import {sync,design,lookup,watch} from './auth.js?v=live8';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -69,19 +69,25 @@ function describe(d){
  groups.append(units);
  return [summary,groups];
 }
+function ruleName(r){
+ const op={Greater:'>',GreaterOrEqual:'≥',Less:'<',LessOrEqual:'≤'}[r.op];
+ return op&&stats[r.stat]?t(...stats[r.stat])+' '+op+' '+num(r.goal):r.text;
+}
 function awards(d){
  const grid=node('div','tiles');
  for(const a of d.achievements){
    const tile=node('article','record'+(a.done?' completed':''));
    tile.append(node('small','',a.done?t('Получено','Earned'):t('Прогресс','Progress')),node('h3','',a.name));
+   const item=d.library?.findIndex(x=>x.id===a.id)??-1;
+   if(item>=0)tile.append(pair(t('Предмет коллекции','Collection item'),describeItem(item,lang)));
    if(a.before){
      const prior=d.achievements.find(x=>x.id===a.before);
      tile.append(pair(t('Предыдущее','Requires'),(d.history.includes(a.before)?'✓ ':'')+(prior?.name||'—')));
    }
    for(const r of a.rules){
-     tile.append(pair(r.text,r.goal==null?num(r.now):num(r.now)+' / '+num(r.goal)));
+     tile.append(pair(ruleName(r),r.goal==null?num(r.now):num(r.now)+' / '+num(r.goal)));
      if(r.goal>0 && ['Greater','GreaterOrEqual'].includes(r.op)){
-       const meter=node('progress');meter.max=r.goal+(r.op==='Greater'?1:0);meter.value=Math.max(0,r.now);meter.setAttribute('aria-label',r.text);tile.append(meter);
+       const meter=node('progress');meter.max=r.goal+(r.op==='Greater'?1:0);meter.value=Math.max(0,r.now);meter.setAttribute('aria-label',ruleName(r));tile.append(meter);
      }
    }
    if(a.unlocked>=0)tile.append(pair(t('Открывает рамку','Unlocks frame'),skin(a.unlocked)));
@@ -119,6 +125,9 @@ function skins(d){
        ?t('Выбранная рамка появится на карточках '+scope.join(' и ')+'. Для остальных событий ведущий выбрал оформление отдельно.','Your frame will appear on cards for '+scope.join(' and ')+'. The streamer set the other event frames separately.')
        :t('Для всех трёх событий ведущий задал отдельные рамки. Твой выбор сохранится для остальных карточек.','The streamer set all three event frames separately. Your choice will apply to other cards.');
  copy.append(node('p','note',text));
+ if(d?.look>=0){
+   copy.replaceChildren(node('h3','',t('Активно оформление коллекции','Collection design active')),node('p','note',t('Твой набор применяется к трём уведомлениям и карточке в бою. Выбор готовой рамки заменит набор.','Your design covers the three events and battle overlay. Picking a preset replaces it.')));
+ }
  top.append(copy);
  if(!preview&&state.canPick&&s.chosen>=0){
    const reset=button(busy&&pickId===-1?t('Возвращаем…','Restoring…'):t('Вернуть настройки ведущего','Use streamer settings'),()=>save(-1),'choose restore');
@@ -126,7 +135,7 @@ function skins(d){
  }
  intro.append(top);
  if(!preview){
-   if(picked<0&&!usable(s.preferred)&&scope.length&&usable(s.fallback)){
+   if(!(d.look>=0)&&picked<0&&!usable(s.preferred)&&scope.length&&usable(s.fallback)){
      const explanation=s.fallback===6?t('По умолчанию игра выбирает рамку случайно.','By default, the game picks a random frame.')
        :t('Рамка по умолчанию — «'+skin(s.fallback)+'».','Default frame — '+skin(s.fallback)+'.');
      copy.append(node('p','note',explanation));
@@ -139,7 +148,7 @@ function skins(d){
      if(specific)item.append(node('span','',t('Задано ведущим отдельно','Set separately by streamer')));
      applied.append(item);
    }
-   intro.append(applied);
+   if(!(d?.look>=0))intro.append(applied);
  }
  const count=node('div','collectionCount');
  const total=Array.from({length:6},(_,i)=>i).filter(available).length;
@@ -202,11 +211,25 @@ function empty(text){
 }
 function collections(d){
  const menu=node('div','subnav'), body=node('div','collectionBody');
- const sections=[skins,hero=>hero?cries(hero):empty(t('Личные кричалки пока не загружены.','No battle cries loaded yet.')),titles,hero=>wardrobe(hero,user,lang)];
+ const sections=[skins,hero=>hero?cries(hero):empty(t('Личные кричалки пока не загружены.','No battle cries loaded yet.')),titles,hero=>wardrobe(hero,user,lang,{
+   ruleName,slot:state.profile,sharing:state.sharing,busy,enabled:!busy&&state.canPick,
+   equip:id=>load('equip',{slot:state.profile,revision:state.updated,id}),
+   share:async(action,id)=>{
+     const stamp=session;
+     const reply=await design(action,state.profile,state.updated,id);
+     if(session!==stamp||!['published','hidden'].includes(reply?.status))throw Error();
+     state.sharing=action==='hide'?null:{login:user.login,slot:state.profile,here:true,banner:id};
+     view();
+   }
+ })];
  function choose(i){
    collection=i;
    Array.from(menu.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
    body.replaceChildren(...sections[i](d));
+   if(i===0){
+    const cta=button(t('Собрать набор для игры →','Build an in-game design →'),()=>choose(3),'choose buildLook');
+    body.querySelector('.skinGuide')?.prepend(cta);
+   }
  }
  t(['Рамки в игре','Кричалки','Титулы','Фоны и эффекты'],['In-game frames','Battle cries','Titles','Backgrounds & effects']).forEach((v,i)=>menu.append(button(v,()=>choose(i))));
  choose(collection);
@@ -229,7 +252,7 @@ function view(){
    node('span','',[d.title,d.clan,d.kingdom].filter(Boolean).join('  ·  ')));
  const right=withKids('div','assets',pair(t('Уровень класса','Class level'),num(d.level)),pair(t('Золото','Gold'),num(d.gold)));
  const banner=withKids('section','hero',heading,right);
- dress(banner,user);out.append(banner);
+ if(state.sharing?.here)dress(banner,state.sharing.banner,d);out.append(banner);
  }
  const tabs=node('div','tabs');
  const body=node('div','pageBody');
@@ -284,7 +307,8 @@ function display(render=true){
   timeout:t('Ответ игры не получен. Попробуй ещё раз.','The game did not respond. Please retry.'),
   network:t('Нет связи с кабинетом. Попробуй ещё раз.','Cannot reach the hub. Please try again.'),
   stale:t('Данные героя изменились. Синхронизируй его ещё раз.','Your hero changed. Please sync again.'),
-  denied:t('Эта рамка недоступна. Обнови коллекцию.','This frame is unavailable. Sync your collection again.'),
+  equipped:t('Игра подтвердила оформление героя.','The game confirmed your hero design.'),
+  denied:t('Этот предмет недоступен. Обнови коллекцию.','This frame is unavailable. Sync your collection again.'),
   applied:lastPick===-1?t('Снова действуют настройки ведущего.','Streamer settings restored.'):
     t('Игра применила рамку «','Game confirmed the “')+skin(lastPick)+t('».','” frame.'),
   cooldown:t('Недавно уже был запрос. Дождись конца отсчёта.','A request was just made. Wait for the countdown to finish.'),
@@ -308,12 +332,12 @@ function display(render=true){
    else if(!current||error||['missing','conflict','failed','timeout','stale','denied','changed'].includes(notice))notes.push(messages.archive);
  }
  const noticeBox=$('#notice');
- noticeBox.dataset.kind=busy?'busy':['success','applied'].includes(notice)?'ok':['ready','done'].includes(notice)?'info':'warning';
+ noticeBox.dataset.kind=busy?'busy':['success','applied','equipped'].includes(notice)?'ok':['ready','done'].includes(notice)?'info':'warning';
  noticeBox.textContent=notes.filter(Boolean).join(' ');
 
  updateButton();if(render)view();
 }
-let onExpiry,recheck;
+let onExpiry,recheck,channel;
 async function load(op,chosen='',initial,once=false){
  clearTimeout(recheck);recheck=null;
  if(busy||!user)return;
@@ -332,11 +356,12 @@ async function load(op,chosen='',initial,once=false){
    if(result.status==='pending'){
      if(result.active)state.active=result.active;
      if(op==='read'&&result.data?.version===1)state=result;
-     phase='waiting';waitStart=Date.now();
+     channel=watch(result.signal);phase='waiting';waitStart=Date.now();
      display();
    }
    for(let n=0;result.status==='pending'&&n<19;n++){
-     await new Promise(resolve=>setTimeout(resolve,n<4?1800:3500));
+     const delay=n<4?1800:3500;
+     if(channel)await channel.wait(delay);else await new Promise(resolve=>setTimeout(resolve,delay));
      if(stamp!==session)return;
      result=await sync('poll','',again);
      if(stamp!==session)return;
@@ -346,10 +371,10 @@ async function load(op,chosen='',initial,once=false){
    }
    if(stamp!==session)return;
    if(result.status==='pending'){state.canPick=false;error='timeout';return}
-   if(op==='pick'&&!result.profiles){
+   if((op==='pick'||op==='equip')&&!result.profiles){
     state.canPick=false;
     if(result.status==='offline'){state.online=false;state.status='offline';received({online:false})}
-    else error=result.status==='stale'?'stale':'failed';
+    else error=['stale','denied'].includes(result.status)?result.status:'failed';
     return;
   }
    if(result.data&&result.data.version!==1){error='invalid';return}
@@ -357,8 +382,9 @@ async function load(op,chosen='',initial,once=false){
    state=result;
    if((op==='pick'||op==='sync')&&result.status==='ready')state.status='changed';
    if(op==='pick'&&result.status==='done')state.status=result.data?.styles?.chosen===chosen.id&&result.profile===chosen.slot&&result.sameWorld?'applied':'stale';
+   if(op==='equip'&&result.status==='done')state.status=result.data?.look===chosen.id&&result.profile===chosen.slot&&result.sameWorld?'equipped':'stale';
    if(op==='pick'&&state.status==='applied')lastPick=chosen.id;
-   if((op==='sync'||phase==='waiting')&&op!=='pick'&&result.status==='done'){
+   if((op==='sync'||phase==='waiting')&&op!=='pick'&&op!=='equip'&&result.status==='done'){
      state.status=result.sameWorld?'success':'changed';
    }
    cooldown=Date.now()+(result.cooldown||0)*1000;
@@ -382,11 +408,11 @@ async function load(op,chosen='',initial,once=false){
        },12000);
      }
    }
- }finally{if(stamp===session){busy=false;pickId=null;display()}}
+ }finally{if(stamp===session){channel?.stop();channel=null;busy=false;pickId=null;display()}}
 }
-export function localize(value){lang=value;display()}
+export function localize(value){lang=value;if(visitor)renderVisit();else display()}
 export function connect(account,expired,initial){
- ++session;clearDraft();clearTimeout(recheck);recheck=null;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
+ ++session;channel?.stop();channel=null;clearDraft();clearTimeout(recheck);recheck=null;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
  user=account;onExpiry=expired;state={};busy=false;page=3;collection=0;cooldown=0;error='';
  clearInterval(pulse);
  document.body.classList.toggle('signed',!!user);
@@ -403,3 +429,40 @@ export function connect(account,expired,initial){
 window.addEventListener('online',()=>{
  if(user&&!busy&&['network','server','badReply','unconfirmed','timeout'].includes(error))load('read');
 });
+
+let visitor;
+export async function visit(login){
+ visitor={loading:true};renderVisit();
+ try{visitor=await lookup(login)}catch{visitor={failed:true}}
+ renderVisit();
+}
+function renderVisit(){
+ const section=$('#visitor'),d=visitor;
+ section.hidden=false;
+ const back=node('a','choose',t('Мой кабинет','My profile'));back.href='/BLTHub/';
+ const nav=withKids('div','syncLine',node('small','',d.login?'@'+d.login+' · '+d.profile+' · '+date(d.updated):'BLT Hub'),back);
+ section.replaceChildren(nav);
+ if(!d.hero){
+  section.append(node('p','empty',d.loading?t('Загрузка…','Loading…'):d.failed?t('Не удалось загрузить профиль.','Could not load this profile.'):t('Профиль закрыт или ещё не опубликован.','Profile private or unpublished.')));
+  return;
+ }
+ document.title=d.hero+' · @'+d.login+' · BLT Hub';
+ const banner=withKids('section','hero',withKids('div','identity',node('small','',d.role+' · '+t('Уровень ','Level ')+d.level),node('h2','',d.hero),node('span','',d.title)));
+ dress(banner,d.banner,d);
+ const summary=node('div','numbers');
+ for(const k of ['TotalKills','Battles','Summons','TotalTournamentFinalWins'])summary.append(pair(t(...stats[k]),num(d.stats[k]??0)));
+ const main=node('section','pageBody');
+ const list=node('div','tiles');
+ for(const a of d.awards)list.append(node('div','record completed',a));
+ const details=withKids('details','record',node('summary','',t('Вся статистика','Full stats')));
+ for(const [k,v] of Object.entries(stats))details.append(pair(t(...v),num(d.stats[k]??0)));
+ main.append(summary,details,node('h3','',t('Достижения','Achievements')+' · '+d.awards.length),list,
+   node('h3','',t('Открытая коллекция','Unlocked collection')+' · '+d.unlocked.length+' / 38'),publicItems(d.unlocked,lang));
+ const frames=node('div','tiles');
+ for(let i=0;i<6;i++)if(d.frames&(1<<i)){
+   const img=node('img');img.src='assets/skin-'+i+'.png';img.alt=skin(i);
+   frames.append(withKids('div','record',img,node('span','',skin(i))));
+ }
+ main.append(node('h3','',t('Готовые рамки','Preset frames')),frames);
+ section.append(banner,main);
+}
