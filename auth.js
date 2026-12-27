@@ -1,101 +1,100 @@
-import { CLIENT_ID } from './config.js';
+import { CLIENT_ID, BASE, API_KEY } from './config.js';
 
-const ROOT = 'https://xjonikx.github.io/BLTHub/';
-const OAUTH = 'https://id.twitch.tv/oauth2/';
-const PENDING = 'blthub.oauth.pkce.v1';
-export const configured = /^[a-z0-9]{8,64}$/i.test(CLIENT_ID);
-const random = () => encode(crypto.getRandomValues(new Uint8Array(32)));
-function encode(bytes) {
-  return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/, '');
+const ROOT='https://xjonikx.github.io/BLTHub/';
+const OAUTH='https://id.twitch.tv/oauth2/';
+const PENDING='blthub.oauth.state2';
+export const configured=/^[a-z0-9]{8,64}$/i.test(CLIENT_ID);
+function fail(reason){throw new Error(reason)}
+function checkRoot(){
+  if(location.origin+location.pathname!==ROOT || self!==top)fail('wrongSite');
+  if(!configured)fail('unconfigured');
 }
-function fail(reason) { throw new Error(reason); }
-function checkRoot() {
-  if (location.origin + location.pathname !== ROOT || window.self !== window.top) fail('wrongSite');
-  if (!configured) fail('unconfigured');
-}
-export async function begin() {
+
+// BLTHouse & BLTClans use the same registered Twitch client and its browser flow.
+export async function begin(){
   checkRoot();
-  const state = random(), verifier = random();
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-  const args = new URLSearchParams({
-    client_id: CLIENT_ID, response_type: 'code', redirect_uri: ROOT, scope: '',
-    state, code_challenge_method: 'S256', code_challenge: encode(new Uint8Array(hash)),
-    force_verify: 'true'
-  });
-  try {
-    sessionStorage.setItem(PENDING, JSON.stringify({state, verifier, time: Date.now()}));
-  } catch { fail('storage'); }
-  location.assign(OAUTH + 'authorize?' + args);
+  const state=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+  const args=new URLSearchParams({client_id:CLIENT_ID,redirect_uri:ROOT,response_type:'token',scope:'',state,force_verify:'true'});
+  try{sessionStorage.setItem(PENDING,JSON.stringify({state,time:Date.now()}))}
+  catch{fail('storage')}
+  location.assign(OAUTH+'authorize?'+args);
 }
-
-async function request(url, options) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
-  try {
-    const response = await fetch(url, { ...options, signal:controller.signal, cache:'no-store',
-      credentials:'omit', referrerPolicy:'no-referrer', redirect:'error' });
-    if (response.status === 401) fail('expired');
-    if (!response.ok) fail('network');
-    return await response.json();
-  } finally { clearTimeout(timer); }
+async function request(url,options){
+  const res=await fetch(url,{...options,signal:AbortSignal.timeout(16000),cache:'no-store',
+    credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
+  if(!res.ok)fail([401,403].includes(res.status)?'expired':'network');
+  return res.json();
 }
-async function verify(token, id) {
-  const v = await request(OAUTH + 'validate', {headers:{Authorization:'OAuth ' + token}});
-  if (!v.user_id || !v.login || v.client_id !== CLIENT_ID || !(v.expires_in > 0) ||
-      (id && v.user_id !== id) || (v.scopes && v.scopes.length)) fail('invalid');
-  return v;
+let current,timer;
+async function verify(token){
+  const check=await request(OAUTH+'validate',{headers:{Authorization:'OAuth '+token}});
+  if(!check.user_id||!check.login||check.client_id!==CLIENT_ID||!(check.expires_in>0)||check.scopes?.length)fail('invalid');
+  return check;
 }
-
-let session, timer;
-export async function finish(onExpire) {
-  const params = new URLSearchParams(location.search);
-  if (!params.has('code') && !params.has('error')) return null;
-  history.replaceState(null, '', location.pathname);
+async function ticket(token,id){
+  const grant=await request(BASE+'/functions/v1/hub-login',{method:'POST',
+    headers:{apikey:API_KEY,'x-hub-token':token}});
+  if(grant.uid!==id||!/^[a-f0-9]{64}$/.test(grant.session))fail('invalid');
+  return grant.session;
+}
+function rpc(session,op,chosen=''){
+  return request(BASE+'/rest/v1/rpc/hub_panel',{method:'POST',
+    headers:{apikey:API_KEY,'Content-Type':'application/json'},body:JSON.stringify({ticket:session,op,chosen})});
+}
+export async function sync(op,chosen){
+  const s=current;
+  if(!s)fail('expired');
+  const data=op==='pick' ? await request(BASE+'/rest/v1/rpc/hub_pick',{method:'POST',
+    headers:{apikey:API_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({ticket:s.ticket,slot_name:chosen.slot,revision:chosen.revision,choice:chosen.id})})
+    : await rpc(s.ticket,op,chosen);
+  if(current!==s||data?.status==='expired')fail('expired');
+  return data;
+}
+export async function finish(expire){
+  const params=new URLSearchParams(location.hash.length>1?location.hash.slice(1):location.search);
+  if(!params.has('access_token')&&!params.has('error')&&!params.has('code'))return null;
+  history.replaceState(null,'',location.pathname);
   checkRoot();
   let pending;
-  try {
-    pending = JSON.parse(sessionStorage.getItem(PENDING));
+  try{
+    pending=JSON.parse(sessionStorage.getItem(PENDING));
     sessionStorage.removeItem(PENDING);
-  } catch { fail('storage'); }
-  if (!pending?.state || !pending.verifier || params.get('state') !== pending.state ||
-      !Number.isFinite(pending.time) || Date.now() - pending.time > 600000 ||
-      Date.now() < pending.time) fail('invalid');
-  if (params.has('error')) fail(params.get('error') === 'access_denied' ? 'cancelled' : 'invalid');
-  if (!params.get('code')) fail('invalid');
-  const body = new URLSearchParams({client_id:CLIENT_ID,redirect_uri:ROOT,grant_type:'authorization_code',
-    code:params.get('code'),code_verifier:pending.verifier});
-  const result = await request(OAUTH + 'token', {method:'POST',body});
-  const token = result.access_token;
-  if (!token || typeof token !== 'string') fail('invalid');
-  const check = await verify(token);
-  const info = await request('https://api.twitch.tv/helix/users', {
-    headers:{'Client-Id':CLIENT_ID,Authorization:'Bearer ' + token}
-  });
-  const user = info.data?.[0];
-  if (!user || user.id !== check.user_id || user.login !== check.login) fail('invalid');
-  session = {token, id:user.id};
-  const schedule = (seconds) => {
-    timer = setTimeout(async () => {
-      if (session?.token !== token) return;
-      try {
-        const v = await verify(token,user.id);
-        if (session?.token === token) schedule(v.expires_in);
-      } catch {
-        if (session?.token === token) { session = undefined; onExpire(); }
-      }
-    }, Math.min(3500,seconds) * 1000);
-  };
+  }catch{fail('storage')}
+  if(!pending?.state||pending.state!==params.get('state')||!Number.isFinite(pending.time)||
+     Date.now()-pending.time>600000||Date.now()<pending.time)fail('invalid');
+  if(params.has('error'))fail(params.get('error')==='access_denied'?'cancelled':'invalid');
+  const token=params.get('access_token');
+  if(!token || params.get('token_type')?.toLowerCase()!=='bearer')fail('invalid');
+  const check=await verify(token);
+  const info=await request('https://api.twitch.tv/helix/users',{headers:{'Client-Id':CLIENT_ID,Authorization:'Bearer '+token}});
+  const user=info.data?.[0];
+  if(!user||user.id!==check.user_id||user.login!==check.login)fail('invalid');
+  const s={token,ticket:await ticket(token,user.id)};
+  current=s;
+  function schedule(left){
+    timer=setTimeout(async()=>{
+      if(current!==s)return;
+      try{
+        const v=await verify(token);
+        if(v.user_id!==user.id || v.login!==user.login)fail('invalid');
+        const next=await ticket(token,user.id);
+        if(current!==s){rpc(next,'close').catch(()=>{});return}
+        s.ticket=next;
+        schedule(v.expires_in);
+      }catch{if(current===s){current=null;expire()}}
+    },Math.min(3300,left)*1000);
+  }
   schedule(check.expires_in);
-  return {name:user.display_name || user.login, photo:user.profile_image_url};
+  return {name:user.display_name||user.login,login:user.login,photo:user.profile_image_url};
 }
-
-export async function logout() {
+export async function logout(){
   clearTimeout(timer);
-  const prev = session;
-  session = undefined;
-  if (!prev) return;
-  const response = await fetch(OAUTH + 'revoke',{method:'POST',credentials:'omit',
-    signal:AbortSignal.timeout(10000),redirect:'error',
-    body:new URLSearchParams({client_id:CLIENT_ID,token:prev.token})});
-  if (!response.ok) fail('revoke');
+  const s=current;current=null;
+  if(!s)return;
+  const [closed,revoked]=await Promise.allSettled([
+    rpc(s.ticket,'close'),fetch(OAUTH+'revoke',{method:'POST',credentials:'omit',redirect:'error',
+      signal:AbortSignal.timeout(10000),body:new URLSearchParams({client_id:CLIENT_ID,token:s.token})})
+  ]);
+  if(closed.status==='rejected'||revoked.status==='rejected'||!revoked.value.ok)fail('revoke');
 }
