@@ -2,7 +2,7 @@ import {sync} from './auth.js';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
-let pulse;
+let pulse,collection=0;
 const t=(ru,en)=>lang==='ru'?ru:en;
 const num=x=>Number(x).toLocaleString(lang==='ru'?'ru-RU':'en-US');
 const date=x=>new Date(x).toLocaleString(lang==='ru'?'ru-RU':'en-US',{dateStyle:'medium',timeStyle:'medium'});
@@ -77,21 +77,26 @@ function awards(d){
  return [node('p','total',t('Получено ','Earned ')+won+' / '+d.achievements.length),grid];
 }
 function skins(d){
+ const preview=!d, catalog=state.catalog;
+ const account=state.catalogSlot||state.active;
+ const entries=preview?(catalog?.unlocks||[]):d.achievements;
+ let total=0;
  const save=id=>load('pick',{slot:state.profile,revision:state.updated,id});
- const s=d.styles,grid=node('div','tiles outfits');
+ const s=d?.styles||{locked:catalog?.locked??0},grid=node('div','tiles outfits');
  const summary=node('div','groups short');
- summary.append(pair(t('Облик профиля','Profile skin'),skin(s.fallback)),pair(t('Назначено ведущим','Streamer preset'),skin(s.preferred)),
+ if(!preview)summary.append(pair(t('Облик профиля','Profile skin'),skin(s.fallback)),pair(t('Назначено ведущим','Streamer preset'),skin(s.preferred)),
    pair(t('Кричалки','Battle cries'),skin(s.cry)),pair(t('Серии убийств','Kill streaks'),skin(s.streak)),pair(t('Достижения','Achievements'),skin(s.award)));
  for(let i=0;i<6;i++){
    const bit=1<<i,owned=s.earned&bit,granted=s.granted&bit,locked=(s.locked&bit)&&!owned&&!granted;
-   const box=node('article','record'+(locked?' locked':''));
+   if(!locked)total++;
+   const box=node('article','record'+(!preview&&locked?' locked':''));
    const frame=node('img');frame.src='assets/skin-'+i+'.png';frame.alt='';frame.width=840;frame.height=268;
-   const preview=withKids('div','frame',frame,node('b','',d.hero));
-   const how=owned?t('Заработан','Earned'):granted?t('Открыт ведущим','Granted by streamer'):locked?t('Закрыт','Locked'):t('Доступен','Available');
-   box.append(preview,pair(skin(i),how));
-   const needed=d.achievements.filter(a=>a.unlocked===i).map(a=>a.name);
+   const cardArt=withKids('div','frame',frame,node('b','',d?.hero||user.name));
+   const how=preview?(!catalog?t('Предпросмотр','Preview'):locked?t('За достижение','Achievement required'):t('Базовый','Standard')):owned?t('Заработан','Earned'):granted?t('Открыт ведущим','Granted by streamer'):locked?t('Закрыт','Locked'):t('Доступен','Available');
+   box.append(cardArt,pair(skin(i),how));
+   const needed=entries.filter(a=>a.unlocked===i).map(a=>preview?[a.name,...(a.rules||[])].filter(Boolean).join(' · '):a.name);
    if(needed.length)box.append(node('p','note',t('Достижение · ','Achievement · ')+needed.join(' · ')));
-   if(state.canPick&&!locked){
+   if(!preview&&state.canPick&&!locked){
      const selected=s.chosen===i;
      if(selected)box.classList.add('equipped');
      const pick=button(selected?t('Выбрано','Selected'):t('Применить','Apply'),()=>save(i),'choose');
@@ -100,6 +105,16 @@ function skins(d){
      box.append(pick);
    }
    grid.append(box);
+ }
+ const label=preview?(account?t('Каталог · ','Catalogue · ')+account:t('Каталог обликов','Skin catalogue')):t('Открыто ','Unlocked ')+total+' / 6';
+ const progress=node('div','collectionCount',label);
+ if(!preview){
+   const bar=node('progress');bar.max=6;bar.value=total;bar.setAttribute('aria-label',label);
+   progress.append(bar);
+ }
+ if(preview){
+   const tip=catalog?t('Синхронизируй героя, чтобы увидеть свои награды и выбрать облик.','Sync your hero to see your rewards and choose a skin.'):t('Здесь можно примерить все шесть обликов. Условия открытия появятся при подключении кампании.','Preview all six skins here. Unlock requirements appear when the campaign connects.');
+   return [progress,node('p','catalogNote',tip),grid];
  }
  const intro=node('div','skinInfo');
  const current=(s.chosen??-1)>=0;
@@ -111,7 +126,7 @@ function skins(d){
    const reset=button(t('Сбросить','Reset'),()=>save(-1),'choose');
    reset.disabled=busy;intro.append(reset);
  }
- return [intro,grid,summary];
+ return [progress,intro,grid,summary];
 }
 function cries(d){
  if(!d.cries.length)return [node('p','total',t('У героя пока нет личных кричалок.','No personal battle cries yet.'))];
@@ -121,26 +136,54 @@ function cries(d){
  }
  return [grid];
 }
+function titles(d){
+ const card=node('article','record');
+ card.append(node('small','',t('Текущий титул','Current title')),node('h3','',d?.title||'—'));
+ card.append(node('p','note',d?t('Титул зависит от положения героя в кампании.','Your title reflects your position in the campaign.'):t('Синхронизируй героя, чтобы увидеть его титул.','Sync your hero to see their title.')));
+ return [card];
+}
+function empty(text){
+ return [node('p','empty',text+' '+t('Нажми «Синхронизировать», когда ведущий загрузит кампанию.','Click Sync when the streamer loads the campaign.'))];
+}
+function collections(d){
+ const menu=node('div','subnav'), body=node('div','collectionBody');
+ const sections=[skins,hero=>hero?cries(hero):empty(t('Личные кричалки пока не загружены.','No battle cries loaded yet.')),titles];
+ function choose(i){
+   collection=i;
+   Array.from(menu.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
+   body.replaceChildren(...sections[i](d));
+ }
+ t(['Облики','Кричалки','Титулы'],['Skins','Battle cries','Titles']).forEach((v,i)=>menu.append(button(v,()=>choose(i))));
+ choose(collection);
+ return [menu,body];
+}
+function character(d){
+ if(!d)return empty(t('Герой пока не загружен.','No hero loaded yet.'));
+ const records=node('div','tiles');
+ const role=node('section','record'),battle=node('section','record');
+ role.append(node('h3','',t('Персонаж','Character')),pair(t('Класс','Class'),d.role||'—'),pair(t('Титул','Title'),d.title||'—'),pair(t('Клан','Clan'),d.clan||'—'),pair(t('Королевство','Kingdom'),d.kingdom||'—'));
+ battle.append(node('h3','',t('Боевой путь','Campaign')),pair(t('Сражения','Battles'),num(d.stats.Battles??0)),pair(t('Победы в турнирах','Tournament wins'),num(d.stats.TotalTournamentFinalWins??0)),pair(t('Свита в строю','Active retinue'),num(d.retinue)),pair(t('В резерве','In reserve'),num(d.reserve)));
+ records.append(role,battle);
+ return [records];
+}
 function view(){
  const out=$('#content');out.replaceChildren();
  const d=state.data;
- if(!d){
-   if(!busy)out.append(node('p','empty',t('Сохранённых данных пока нет. Открой кабинет во время игры и нажми «Синхронизировать».','No saved profile yet. Click Sync while the campaign is running.')));
-   return;
- }
+ if(d){
  const heading=withKids('div','identity',node('small','',state.profile+'  /  '+d.role),node('h2','',d.hero),
    node('span','',[d.title,d.clan,d.kingdom].filter(Boolean).join('  ·  ')));
  const right=withKids('div','assets',pair(t('Уровень класса','Class level'),num(d.level)),pair(t('Золото','Gold'),num(d.gold)));
  out.append(withKids('section','hero',heading,right));
+ }
  const tabs=node('div','tabs');
  const body=node('div','pageBody');
- const sections=[describe,awards,skins,cries];
+ const sections=[character,hero=>hero?describe(hero):empty(t('Статистика пока не загружена.','No statistics loaded yet.')),hero=>hero?awards(hero):empty(t('Достижения пока не загружены.','No achievements loaded yet.')),collections];
  const go=i=>{
    page=i;
    Array.from(tabs.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===page)));
    body.replaceChildren(...sections[page](d));
  };
- t(['Статистика','Достижения','Облики','Кричалки'],['Statistics','Achievements','Skins','Battle cries']).forEach((name,i)=>tabs.append(button(name,()=>go(i))));
+ t(['Персонаж','Статистика','Достижения','Коллекции'],['Character','Statistics','Achievements','Collections']).forEach((name,i)=>tabs.append(button(name,()=>go(i))));
  out.append(tabs,body);go(page);
 }
 function updateButton(){
@@ -184,7 +227,7 @@ function display(){
    else if(!current||error||['missing','conflict','failed','timeout','stale','denied','changed'].includes(notice))notes.push(messages.archive);
  }
  $('#notice').textContent=notes.filter(Boolean).join(' ');
- if(busy&&!state.data)$('#content').replaceChildren();
+
  updateButton();view();
 }
 let onExpiry;
@@ -224,7 +267,7 @@ async function load(op,chosen=''){
 export function localize(value){lang=value;display()}
 export function connect(account,expired){
  ++session;
- user=account;onExpiry=expired;state={};busy=false;page=0;cooldown=0;error='';
+ user=account;onExpiry=expired;state={};busy=false;page=3;collection=0;cooldown=0;error='';
  clearInterval(pulse);
  document.body.classList.toggle('signed',!!user);
  root.hidden=!user;
