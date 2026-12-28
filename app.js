@@ -1,9 +1,9 @@
-import {connect,localize,visit,refreshView} from './panel.js?v=release15b';
-import * as auth from './auth.js?v=release15b';
+import {connect,localize,visit,refreshView} from './panel.js?v=release16a';
+import * as auth from './auth.js?v=release16a';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
 const words = {
-  ru:{incomplete:'Не получен ответ от BLT Hub. Повтори вход в этой вкладке.',share:'Поделиться профилем',copied:'Ссылка скопирована',diagnostics:'Диагностика связи',guide:'Гайды',classes:'Классы',perks:'Калькулятор перков',leaders:'Лидерборды',population:'Героев в кампании',
+  ru:{incomplete:'Соединение с BLT Hub прервалось. Повтори запрос в этой вкладке.',share:'Поделиться профилем',copied:'Ссылка скопирована',diagnostics:'Диагностика связи',guide:'Гайды',classes:'Классы',perks:'Калькулятор перков',leaders:'Лидерборды',population:'Героев в кампании',
     title:'BLT Hub · Mount & Blade II: Bannerlord', about:'О проекте', privacy:'Конфиденциальность',
     language:'Язык', motto:'Твой путь. Твоя история.', login:'Войти через Twitch',
     connected:'Вы вошли через Twitch', logout:'Выйти', players:'Игроки',cabinet:'Кабинет',enter:'В кабинет',
@@ -51,7 +51,7 @@ function setting(key,value) {
   } catch { return null; }
 }
 let lang = setting('lang') || (navigator.language.startsWith('ru')?'ru':'en');
-import {directory,population,invalidate} from './directory.js?v=release15b';
+import {directory,population,invalidate} from './directory.js?v=release16a';
 const tab=new URLSearchParams(auth.requestedSearch()).get('page');
 const browse=['guide','classes','leaders'].includes(tab);
 let account, message = '';
@@ -172,6 +172,7 @@ if(browse||route){
  navigation(auth.saved());
  if(route)visit(route[1]);
 }else{
+ if(!restricted)population();
  try{
   if(auth.isCallback())$('#startup').append(document.createTextNode(' · '+words[lang].busy));
   const user=await auth.finish(expire,paintAccount);
@@ -180,7 +181,6 @@ if(browse||route){
  }catch(e){profile(null);error(e)}
  if(!restricted){
   const scene=$('.scene');scene.src='assets/march.png';scene.hidden=false;
-  population()
  }
 }
 document.body.classList.remove('starting');
@@ -190,5 +190,5 @@ if(cabinet||route||tab==='leaders'||players||!browse)auth.followChanges(()=>{
  else if(tab==='leaders'||players&&account){
   if(players&&document.activeElement?.matches('input'))return;
   invalidate();directory(tab,lang,words[lang][tab],expire,true)
- }else if(!restricted)population(true)
+ }else if(!restricted)population()
 });

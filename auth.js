@@ -1,4 +1,4 @@
-import { CLIENT_ID, BASE, API_KEY } from './config.js?v=release15b';
+import { CLIENT_ID, BASE, API_KEY } from './config.js?v=release16a';
 
 const ROOT='https://xjonikx.github.io/BLTHub/';
 const OAUTH='https://id.twitch.tv/oauth2/';
@@ -46,7 +46,7 @@ async function request(url,options,timeout=7000){
 }
 function temporary(e){
   return e instanceof TypeError||['TimeoutError','AbortError'].includes(e.name)
-    ||['server','badReply','limited'].includes(e.message);
+    ||['server','badReply','limited','timeout','connect','interrupted'].includes(e.message);
 }
 async function recover(task,valid,notify){
   const delays=[350];
@@ -87,10 +87,48 @@ export function forget(){
   sessionStorage.removeItem(LEGACY);
  }catch{}
 }
+// One request per connection. The credential is sent only in a TLS frame
+// after connection, never in the URL. No browser CORS preflight.
+export function hubCall(action,secret='',slot='',timeout=5500){
+ return new Promise((resolve,reject)=>{
+  const started=performance.now();
+  const ws=new WebSocket(BASE.replace('https:','wss:')+'/functions/v1/hub-login');
+  let done=false,body='',sent=false;
+  const timer=setTimeout(()=>end(sent?'timeout':'connect'),timeout);
+  function end(reason,status){
+   if(done)return;
+   done=true;clearTimeout(timer);
+   ws.onclose=ws.onerror=ws.onmessage=ws.onopen=null;
+   try{ws.close()}catch{}
+   trace('Hub '+action+' '+(reason||status)+' '+Math.round(performance.now()-started)+' ms');
+   if(reason)return reject(Error(reason));
+   if(status!==200)return reject(Error(status===401||status===403?'expired':status===429?'limited':status>=500?'server':'invalid'));
+   try{resolve(JSON.parse(body))}catch{reject(Error('badReply'))}
+  }
+  ws.onopen=()=>{
+   try{ws.send(JSON.stringify({action,secret,slot}));sent=true}catch{end('connect')}
+  };
+  ws.onmessage=e=>{
+   try{
+    const msg=JSON.parse(e.data);
+    if(typeof msg.part==='string'){
+     body+=msg.part;
+     if(body.length>1100000)end('badReply');
+    }else if(Number.isInteger(msg.status))end('',msg.status);
+    else end('badReply')
+   }catch{end('badReply')}
+  };
+  ws.onerror=ws.onclose=()=>end(sent?'interrupted':'connect');
+ })
+}
 async function device(action,secret){
- const headers={apikey:API_KEY,'x-hub-action':action};
- headers[action==='create'?'x-hub-token':'x-hub-device']=secret;
- const data=await request(BASE+'/functions/v1/hub-login',{method:'POST',headers});
+ let data;
+ try{data=await hubCall(action,secret)}
+ catch(e){
+  // A failed handshake sent nothing. Never replay a transmitted login.
+  if(e.message!=='connect')throw e;
+  data=await hubCall(action,secret,'',3500)
+ }
  if(action!=='close'&&(!/^[a-f0-9]{64}$/.test(data.session)||!/^[a-f0-9]{64}$/.test(data.device)||!data.login||!data.ttl))fail('badReply');
  return data;
 }
@@ -185,6 +223,7 @@ export function rememberPanel(value){
  }catch{}
 }
 function rpc(session,op,chosen='',timeout=7500){
+  if(op==='read')return hubCall('read',session,chosen||'',timeout);
   return request(BASE+'/rest/v1/rpc/hub_panel',{method:'POST',
     headers:{apikey:API_KEY,'Content-Type':'application/json'},body:JSON.stringify({ticket:session,op,chosen})},timeout);
 }
