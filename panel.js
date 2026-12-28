@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release13';
-import {sync,design,lookup,watch} from './auth.js?v=release13';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release13b';
+import {sync,design,lookup,watch} from './auth.js?v=release13b';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -436,21 +436,28 @@ async function load(op,chosen='',initial,once=false){
    let result=initial??await sync(op,chosen,again,once);
    if(stamp!==session)return;
    received(result);
+   const left=Number.isFinite(result.remaining)?Math.max(0,Math.min(55000,result.remaining)):55000;
+   let deadline=Date.now()+left;
    if(result.status==='pending'){
      if(result.active)state.active=result.active;
      if(op==='read'&&result.data?.version===1)state=result;
-     channel=watch(result.signal);phase='waiting';waitStart=Date.now();
+     channel=watch(result.signal);phase='waiting';waitStart=deadline-55000;
      display();
    }
    for(let n=0;result.status==='pending'&&n<19;n++){
-     const delay=n<4?1800:3500;
-     if(channel)await channel.wait(delay);else await new Promise(resolve=>setTimeout(resolve,delay));
+     const remaining=Math.max(0,deadline-Date.now());
+     const delay=Math.min(remaining,n<4?1800:3500);
+     if(channel)await channel.wait(delay,remaining);else await new Promise(resolve=>setTimeout(resolve,delay));
      if(stamp!==session)return;
      result=await sync('poll','',again);
      if(stamp!==session)return;
      received(result);
      phase='waiting';
-     if(result.status==='pending')display(false);
+     if(result.status==='pending'){
+       if(Number.isFinite(result.remaining))deadline=Math.min(deadline,Date.now()+result.remaining);
+       if(Date.now()>=deadline)break;
+       display(false);
+     }
    }
    if(stamp!==session)return;
    if(result.status==='pending'){state.canPick=false;error='timeout';return}

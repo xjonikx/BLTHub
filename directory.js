@@ -1,6 +1,6 @@
-import {sync} from './auth.js?v=release13';
-import {soon} from './guide.js?v=release13';
-import {BASE,API_KEY} from './config.js?v=release13';
+import {sync} from './auth.js?v=release13b';
+import {soon} from './guide.js?v=release13b';
+import {BASE,API_KEY} from './config.js?v=release13b';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){
  const n=document.createElement(tag);n.className=cls;if(text!=null)n.textContent=text;return n;

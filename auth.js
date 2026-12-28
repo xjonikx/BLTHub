@@ -1,4 +1,4 @@
-import { CLIENT_ID, BASE, API_KEY } from './config.js?v=release13';
+import { CLIENT_ID, BASE, API_KEY } from './config.js?v=release13b';
 
 const ROOT='https://xjonikx.github.io/BLTHub/';
 const OAUTH='https://id.twitch.tv/oauth2/';
@@ -251,8 +251,8 @@ export function watch(id){
   ws.onerror=()=>trace('WS error');
   ws.onclose=e=>{trace('WS close '+e.code);clearInterval(heartbeat);ready=false;finish()};
  }catch{return null}
- return {stop,wait(ms){return new Promise(resolve=>{
+ return {stop,wait(ms,limit=55000){return new Promise(resolve=>{
   if(woken){resolve();return}
-  waiting=resolve;timer=setTimeout(finish,ready?Math.max(ms,4500):ms);
+  waiting=resolve;timer=setTimeout(finish,Math.min(limit,ready?Math.max(ms,4500):ms));
  }) .then(()=>{woken=false})}};
 }

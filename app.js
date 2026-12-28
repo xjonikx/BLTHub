@@ -1,5 +1,5 @@
-import {connect,localize,visit} from './panel.js?v=release13';
-import * as auth from './auth.js?v=release13';
+import {connect,localize,visit} from './panel.js?v=release13b';
+import * as auth from './auth.js?v=release13b';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
 const words = {
@@ -51,7 +51,7 @@ function setting(key,value) {
   } catch { return null; }
 }
 let lang = setting('lang') || (navigator.language.startsWith('ru')?'ru':'en');
-import {directory,population} from './directory.js?v=release13';
+import {directory,population} from './directory.js?v=release13b';
 const tab=new URLSearchParams(location.search).get('page');
 const browse=['guide','classes','leaders'].includes(tab);
 let account, message = '';
