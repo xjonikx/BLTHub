@@ -265,3 +265,7 @@ h2{font:normal 28px var(--serif);margin:10px 0;color:var(--gold)}
  .skinInfo .restore{width:100%;white-space:normal}
  .skinLabel h3{font-size:18px}
 }
+footer{flex-wrap:wrap;gap:12px}
+#loginTiming{max-width:min(610px,100%);margin-right:auto;line-height:1.55;font-variant-numeric:tabular-nums}
+#loginTiming summary{cursor:pointer;color:var(--gold)}
+#loginTiming p{margin:6px 0}

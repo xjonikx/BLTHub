@@ -1,5 +1,5 @@
-import {connect,localize,visit,refreshView} from './panel.js?v=release16a';
-import * as auth from './auth.js?v=release16a';
+import {connect,localize,visit,refreshView} from './panel.js?v=release17a';
+import * as auth from './auth.js?v=release17a';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
 const words = {
@@ -13,7 +13,7 @@ const words = {
     ],
     privacyBody:[
       'После синхронизации игры профиль открыт по нику Twitch. На сайте видны имя героя, класс, уровень, титул, игровая статистика, достижения и коллекция. В рейтинге богатства виден текущий запас золота. Счётчик учитывает героев текущей кампании. В закрытой истории могут храниться ID, даты и суммы платежей, ник и связь с героем. В топ-10 DonationAlerts видна общая сумма неанонимных донатов в рублях за кампанию. BLT сопоставляет имя отправителя с ником владельца героя. Отдельные платежи и сообщения не показываются.',
-      'На время сеанса вкладка хранит копию последнего открытого профиля до 30 минут. Для входа BLT Hub получает твой идентификатор, имя и аватар Twitch. Доступ к чату, личным сообщениям и почте не требуется.',
+      'На время сеанса вкладка хранит копию последнего открытого профиля до 30 минут. Для диагностики после входа передаются только длительности этапов без имени и токена в записи замера. Для входа BLT Hub получает твой идентификатор, имя и аватар Twitch. Доступ к чату, личным сообщениям и почте не требуется.',
       'Для проверки входа токен Twitch передаётся серверу BLT Hub. По кнопке синхронизации сохраняются последние данные героя для твоего Twitch ID в каждом профиле. Они доступны и после выхода из игры. При выборе рамки игра проверяет доступ и сохраняет твой выбор. Браузер хранит ключи сессии Hub для всех вкладок до выхода или истечения срока. Токен Twitch хранится на сервере в защищённом хранилище для продления входа до 30 дней или истечения доступа Twitch.'
     ],
     retry:'Повторить',busy:'Вход…',invalid:'Не удалось подтвердить вход. Начни заново в этой вкладке.',
@@ -31,7 +31,7 @@ const words = {
       'BLT Hub is your viewer profile for Bannerlord Twitch. Sign in and view saved profiles at any time. Click Sync to request fresh data during a campaign.'
     ],
     privacyBody:[
-      'The current tab keeps a copy of the last profile for up to 30 minutes per session. After game sync your hero name, title, class, level, stats, achievements and collection are public under your Twitch login. The wealth leaderboard shows current gold balances. The counter covers current campaign characters. Private records may include payment IDs, dates, amounts, logins and hero links. The DonationAlerts top 10 shows each ranked player’s total non-anonymous RUB donations in this campaign. BLT matches the donor name to the hero owner’s login. Individual transactions and messages stay private.',
+      'The current tab keeps a copy of the last profile for up to 30 minutes per session. Sign-in diagnostics record durations without names or credentials. After game sync your hero name, title, class, level, stats, achievements and collection are public under your Twitch login. The wealth leaderboard shows current gold balances. The counter covers current campaign characters. Private records may include payment IDs, dates, amounts, logins and hero links. The DonationAlerts top 10 shows each ranked player’s total non-anonymous RUB donations in this campaign. BLT matches the donor name to the hero owner’s login. Individual transactions and messages stay private.',
       'BLT Hub uses your Twitch ID, display name and avatar. It does not request access to chat, whispers or email.',
       'BLT Hub verifies your Twitch token on the server. Sync saves the latest hero data for your Twitch ID in each profile, even when the game closes. The game verifies and saves your frame choice. Hub session keys are shared across tabs until logout or expiry. The server stores the Twitch token in a vault for renewal for up to 30 days or until Twitch access expires.'
     ],
@@ -51,8 +51,17 @@ function setting(key,value) {
   } catch { return null; }
 }
 let lang = setting('lang') || (navigator.language.startsWith('ru')?'ru':'en');
-import {directory,population,invalidate} from './directory.js?v=release16a';
-const tab=new URLSearchParams(auth.requestedSearch()).get('page');
+import {directory,population,invalidate} from './directory.js?v=release17a';
+const search=new URLSearchParams(auth.requestedSearch());
+const legacy=location.pathname.match(/^\/BLTHub\/@([a-z0-9_]{1,25})\/?$/i);
+const route=legacy?.[1]||(/^[a-z0-9_]{1,25}$/i.test(search.get('profile')||'')?search.get('profile'):null);
+if(legacy){
+ const url=new URL(auth.profileURL(route,search.get('campaign')));
+ const selected=search.get('tab');
+ if(/^[0-3]$/.test(selected||''))url.searchParams.set('tab',selected);
+ history.replaceState(null,'',url);
+}
+const tab=route?null:search.get('page');
 const browse=['guide','classes','leaders'].includes(tab);
 let account, message = '';
 const modal = $('dialog');
@@ -69,7 +78,7 @@ function translate(value) {
   each('[data-lang]',n=>n.setAttribute('aria-pressed',String(n.dataset.lang===lang)));
   $('#perks').title=lang==='ru'?'Откроется в новой вкладке':'Opens in a new tab';
   $('#perks').href='perks.html?lang='+lang;
-  status(message);localize(lang);
+  status(message);localize(lang);auth.showLoginTime();
   if(browse || (tab==='players' && account))directory(tab,lang,words[lang][tab],expire);
 }
 each('[data-lang]',n=>n.onclick=()=>{translate(n.dataset.lang);setting('lang',lang)});
@@ -85,7 +94,7 @@ modal.onclick=e=>{
   const r=modal.getBoundingClientRect();
   if(e.target===modal&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))modal.close();
 };
-const login=$('#login'),avatar=$('#avatar'),route=location.pathname.match(/^\/BLTHub\/@([a-z0-9_]{1,25})$/i);
+const login=$('#login'),avatar=$('#avatar');
 const cabinet=tab==='cabinet',players=tab==='players',restricted=cabinet||players;
 function navigation(active){
  $('.library [data-text=players]').hidden=!active;
@@ -115,7 +124,7 @@ function profile(user){
  document.body.classList.toggle('signed',restricted&&!!user);
  $('#guest').hidden=restricted&&!!user;
  $('#member').hidden=!user||players;
- paintAccount(user);
+ paintAccount(user);auth.showLoginTime();
  label(user?'enter':'login');
  login.disabled=!auth.configured&&!user;
  if(user)$('.population').href='/BLTHub/?page=players';
@@ -136,7 +145,7 @@ login.onclick=async()=>{
  if(account){location.assign('/BLTHub/?page=cabinet');return}
  login.disabled=true;label('busy');status();
  if(auth.canRetryLogin()){
-  try{profile(await auth.finish(expire,paintAccount))}catch(e){error(e)}
+  try{profile(await auth.finish(expire));auth.loginVisible()}catch(e){error(e)}
   return
  }
  try{await auth.begin()}catch(e){error(e)}
@@ -144,7 +153,7 @@ login.onclick=async()=>{
 let copiedTimer;
 $('#shareProfile').onclick=async()=>{
  if(!account)return;
- const url=location.origin+'/BLTHub/@'+encodeURIComponent(account.login);
+ const url=auth.profileURL(account.login);
  try{
   await navigator.clipboard.writeText(url);
   const el=$('#shareProfile');el.textContent=words[lang].copied;
@@ -170,12 +179,12 @@ translate(lang);
 if(browse||route){
  document.body.classList.add('signed','browsing');
  navigation(auth.saved());
- if(route)visit(route[1]);
+ if(route)visit(route);
 }else{
  if(!restricted)population();
  try{
   if(auth.isCallback())$('#startup').append(document.createTextNode(' · '+words[lang].busy));
-  const user=await auth.finish(expire,paintAccount);
+  const user=await auth.finish(expire);
   profile(user);
   status(auth.configured?'':'unconfigured');
  }catch(e){profile(null);error(e)}
@@ -184,9 +193,10 @@ if(browse||route){
  }
 }
 document.body.classList.remove('starting');
+auth.loginVisible();
 if(cabinet||route||tab==='leaders'||players||!browse)auth.followChanges(()=>{
  if(cabinet){if(account)refreshView()}
- else if(route)visit(route[1]);
+ else if(route)visit(route);
  else if(tab==='leaders'||players&&account){
   if(players&&document.activeElement?.matches('input'))return;
   invalidate();directory(tab,lang,words[lang][tab],expire,true)

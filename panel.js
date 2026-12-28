@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release16a';
-import {sync,design,lookup,watch,cachedPanel,rememberPanel} from './auth.js?v=release16a';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release17a';
+import {sync,design,lookup,watch,cachedPanel,rememberPanel} from './auth.js?v=release17a';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -575,7 +575,7 @@ export async function visit(login){
   if(token!==visitToken||JSON.stringify(next)===JSON.stringify(visitor))return;
   visitor=next;
   try{sessionStorage.setItem('blthub.visit15',JSON.stringify({key,time:Date.now(),data:next}))}catch{}
- }catch{if(token!==visitToken||visitor?.hero)return;visitor={failed:true}}
+ }catch{if(token!==visitToken||visitor?.hero)return;visitor={failed:true,loginKey:login}}
  renderVisit();
 }
 function renderVisit(){
@@ -586,6 +586,7 @@ function renderVisit(){
  section.replaceChildren(nav);
  if(!d.hero){
   section.append(node('p','empty',d.loading?t('Загрузка…','Loading…'):d.failed?t('Не удалось загрузить профиль.','Could not load this profile.'):t('Персонаж пока не синхронизирован.','Character not synced yet.')));
+  if(d.failed)section.append(button(t('Повторить загрузку','Retry loading'),()=>visit(d.loginKey),'choose'));
   return;
  }
  document.title=d.hero+' · @'+d.login+' · BLT Hub';

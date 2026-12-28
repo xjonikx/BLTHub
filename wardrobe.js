@@ -1,3 +1,4 @@
+import {profileURL} from './auth.js?v=release17a';
 // Artwork order, default accents and SVG paths from the card editor.
 const art=[
   ["skins", "Золотой лев", "Golden Lion", "#edc477", 2],
@@ -274,7 +275,7 @@ export function wardrobe(hero,account,lang,api){
  sharing.append(node('h4','',t('Публичный профиль','Public profile')+' · @'+account.login));
  if(hero||existing){
   const link=node('a','',t('Открыть профиль','View profile')+' · '+(existing?.slot||api.slot));
-  link.href='/BLTHub/@'+encodeURIComponent(account.login);link.target='_blank';link.rel='noopener';link.title=t('Откроется в новой вкладке','Opens in a new tab');
+  link.href=profileURL(account.login);link.target='_blank';link.rel='noopener';link.title=t('Откроется в новой вкладке','Opens in a new tab');
   sharing.append(link);
   if(existing?.here&&existing.banner>=0)sharing.append(btn(t('Загрузить шапку','Load banner'),()=>{draft.code=existing.banner;update()},'original'));
  }

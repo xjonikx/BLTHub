@@ -1,4 +1,4 @@
-import { CLIENT_ID, BASE, API_KEY } from './config.js?v=release16a';
+import { CLIENT_ID, BASE, API_KEY } from './config.js?v=release17a';
 
 const ROOT='https://xjonikx.github.io/BLTHub/';
 const OAUTH='https://id.twitch.tv/oauth2/';
@@ -26,23 +26,42 @@ function trace(text){
   const out=document.querySelector('#transport pre');
   if(out)out.textContent=events.join('\n');
 }
-async function request(url,options,timeout=7000){
-  const operation=new URL(url).pathname.split('/').pop();
-  const started=performance.now();
-  let res;
-  try{res=await fetch(url,{...options,signal:AbortSignal.timeout(timeout),cache:options.method==='POST'?'default':'no-store',
-    credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
-  }catch(e){
-    trace(operation+' '+e.name+' '+Math.round(performance.now()-started)+' ms'+(navigator.onLine?'':' offline'));throw e;
-  }
-  trace(operation+' HTTP '+res.status+' '+Math.round(performance.now()-started)+' ms');
-  if(!res.ok){
-    if(res.status===401||res.status===403)fail(url.includes('/rest/v1/rpc/')?'access':'expired');
-    if(res.status===429)fail('limited');
-    if(res.status>=500||res.status===408)fail('server');
-    fail('invalid');
-  }
-  try{return await res.json()}catch{fail('badReply')}
+// Phase boundaries survive redirects and F5. The first navigation back
+// includes Twitch's consent screen. No identity or session material is logged.
+const CLOCK='blthub.loginTimes17';
+let measured;
+export function showLoginTime(){
+ const el=document.querySelector('#loginTiming');
+ if(!el)return;
+ let v;
+ try{v=JSON.parse(sessionStorage.getItem(CLOCK))}catch{}
+ el.hidden=!current||!v;
+ if(el.hidden)return;
+ const ru=document.documentElement.lang==='ru';
+ el.querySelector('summary').textContent=(ru?'Последний вход · ':'Last sign-in · ')+v[0]+(ru?' мс':' ms');
+ const labels=ru?['Переход в Twitch и обратно','Загрузка сайта после возврата','Обмен с Hub','Показ интерфейса']:['Twitch round trip','Return page load','Hub exchange','Interface display'];
+ el.querySelector('p').textContent=labels.map((k,i)=>k+' — '+v[i+1]+(ru?' мс':' ms')).join(' · ');
+}
+export function loginVisible(){
+ const mark=measured;
+ if(!mark||mark.s!==current)return;
+ measured=null;
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  if(mark.s!==current||!document.querySelector('#member:not([hidden]),body.browsing #visitor:not([hidden])'))return;
+  const total=Date.now()-mark.start;
+  const times=[total,mark.back-mark.start,mark.sent-mark.back,mark.received-mark.sent,total-(mark.received-mark.start)];
+  if(!times.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1200000))return;
+  try{sessionStorage.setItem(CLOCK,JSON.stringify(times))}catch{}
+  showLoginTime();
+  trace('Login '+total+' ms');
+  hubCall('timing',current.ticket,times).catch(()=>trace('Timing report unavailable'));
+ }))
+}
+export function profileURL(login,scope){
+ if(!/^[a-z0-9_]{1,25}$/i.test(login))throw Error('invalid');
+ const u=new URL(ROOT);u.searchParams.set('profile',login.toLowerCase());
+ if(/^[a-f0-9]{32}$/.test(scope||''))u.searchParams.set('campaign',scope);
+ return u.href
 }
 function temporary(e){
   return e instanceof TypeError||['TimeoutError','AbortError'].includes(e.name)
@@ -201,7 +220,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 const PRIVATE='blthub.panel15';
 export function discardPrivate(){
- try{sessionStorage.removeItem(PRIVATE);sessionStorage.removeItem('blthub.draft15')}catch{}
+ try{sessionStorage.removeItem(CLOCK);sessionStorage.removeItem(PRIVATE);sessionStorage.removeItem('blthub.draft15')}catch{}
 }
 export function cachedPanel(slot){
  try{
@@ -223,9 +242,7 @@ export function rememberPanel(value){
  }catch{}
 }
 function rpc(session,op,chosen='',timeout=7500){
-  if(op==='read')return hubCall('read',session,chosen||'',timeout);
-  return request(BASE+'/rest/v1/rpc/hub_panel',{method:'POST',
-    headers:{apikey:API_KEY,'Content-Type':'application/json'},body:JSON.stringify({ticket:session,op,chosen})},timeout);
+  return hubCall(op==='close'?'closeTicket':op,session,chosen||'',timeout);
 }
 export async function sync(op,chosen,notify,once=false,timeout=7500){
   const s=current;
@@ -243,9 +260,7 @@ export async function sync(op,chosen,notify,once=false,timeout=7500){
   let data;
   if(op==='pick'||op==='equip'){
     try{
-      data=op==='equip'?await design('equip',chosen.slot,chosen.revision,chosen.id):await request(BASE+'/rest/v1/rpc/hub_pick',{method:'POST',
-        headers:{apikey:API_KEY,'Content-Type':'application/json'},
-        body:JSON.stringify({ticket:s.ticket,slot_name:chosen.slot,revision:chosen.revision,choice:chosen.id})},7500);
+      data=op==='equip'?await design('equip',chosen.slot,chosen.revision,chosen.id):await hubCall('pick',s.ticket,{profile:chosen.slot,revision:chosen.revision,choice:chosen.id},7500);
       if(!data?.status)fail('badReply');
     }catch(e){
       if(!temporary(e))throw e;
@@ -310,7 +325,7 @@ async function callbackToken(pending){
  callbackParams.delete('access_token');
  return token;
 }
-export async function finish(expire,onPhoto){
+export async function finish(expire){
  if(!returning)return restore(expire);
  checkRoot();
  const pending=pendingAuth();
@@ -321,17 +336,17 @@ export async function finish(expire,onPhoto){
   const token=await callbackToken(pending);
   // hub-login verifies client ID, user, scopes and lifetime against Twitch.
   // The optional avatar must never block the login or the destination page.
+  if(!pending.back){
+   pending.back=Math.max(pending.time,Math.min(Date.now(),Math.round(performance.timeOrigin)));
+   sessionStorage.setItem(PENDING,JSON.stringify(pending));
+  }
+  const sent=Date.now();
   const data=await device('create',token);
-  const account={name:data.login,login:data.login};
+  const received=Date.now();
+  const account={name:data.display||data.login,login:data.login,photo:data.photo};
   const s={account,expire};
   discardPrivate();grant(s,data);current=s;schedule(s);
-  request('https://api.twitch.tv/helix/users',{headers:{'Client-Id':CLIENT_ID,Authorization:'Bearer '+token}},4500)
-   .then(info=>{
-    const u=info?.data?.[0];
-    if(current!==s||u?.id!==data.uid||u.login!==data.login||stored()?.device!==s.device)return;
-    account.name=u.display_name||data.login;account.photo=u.profile_image_url;
-    persist(s);onPhoto(account);
-   }).catch(()=>{});
+  measured={s,start:pending.time,back:pending.back,sent,received};
   return account;
  }catch(e){
   if(temporary(e)&&canRetryLogin()){
@@ -360,16 +375,17 @@ export async function logout(){
 export async function design(action,slot,revision,choice){
  const s=current;
  await ensure(s);
- const data=await request(BASE+'/rest/v1/rpc/hub_design',{method:'POST',
-  headers:{apikey:API_KEY,'Content-Type':'application/json'},
-  body:JSON.stringify({ticket:s.ticket,slot_name:slot??null,revision:revision??null,choice,action})},7500);
+ const data=await hubCall('design',s.ticket,{profile:slot,revision,choice,mode:action},7500);
  if(current!==s)fail('cancelled');
  if(data?.status==='expired'){s.expire();fail('expired')}
  return data;
 }
-export function lookup(nickname){
- return request(BASE+'/rest/v1/rpc/hub_visit',{method:'POST',
-  headers:{apikey:API_KEY,'Content-Type':'application/json'},body:JSON.stringify({nickname})});
+export async function lookup(nickname){
+ try{return await hubCall('visit','',nickname,3500)}
+ catch(e){
+  if(!temporary(e)||!navigator.onLine||e.message==='limited')throw e;
+  return hubCall('visit','',nickname,3500)
+ }
 }
 // Broadcast invalidates cached state. Read once after join to close the subscribe/commit race.
 function subscribe(topic,onEvent,onJoin){

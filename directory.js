@@ -1,5 +1,5 @@
-import {sync,hubCall} from './auth.js?v=release16a';
-import {soon} from './guide.js?v=release16a';
+import {sync,hubCall,profileURL} from './auth.js?v=release17a';
+import {soon} from './guide.js?v=release17a';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){
  const n=document.createElement(tag);n.className=cls;if(text!=null)n.textContent=text;return n;
@@ -65,7 +65,7 @@ function entry(v,place,score){
  const link=el('a','rank'),name=el('span','',v.hero);
  name.append(el('small','','@'+v.login));
  link.append(el('b','',place),name,el('strong','',score));
- link.href='/BLTHub/@'+encodeURIComponent(v.login)+(v.scope?'?campaign='+encodeURIComponent(v.scope):'');
+ link.href=profileURL(v.login,v.scope);
  return link;
 }
 function ladder(data,lang,t){
