@@ -1,4 +1,4 @@
-import { CLIENT_ID, BASE, API_KEY } from './config.js?v=release17a';
+import { CLIENT_ID, BASE, API_KEY } from './config.js?v=release18a';
 
 const ROOT='https://xjonikx.github.io/BLTHub/';
 const OAUTH='https://id.twitch.tv/oauth2/';
@@ -108,6 +108,10 @@ export function forget(){
 }
 // One request per connection. The credential is sent only in a TLS frame
 // after connection, never in the URL. No browser CORS preflight.
+// Count the first request of a document, including a cached profile's revalidation.
+const pageParams=new URLSearchParams(location.search);
+let firstPage=/^\/BLTHub\/@/.test(location.pathname)||pageParams.has('profile')?'profile':
+ (['cabinet','leaders','players','guide','classes'].includes(pageParams.get('page'))?pageParams.get('page'):'home');
 export function hubCall(action,secret='',slot='',timeout=5500){
  return new Promise((resolve,reject)=>{
   const started=performance.now();
@@ -125,7 +129,7 @@ export function hubCall(action,secret='',slot='',timeout=5500){
    try{resolve(JSON.parse(body))}catch{reject(Error('badReply'))}
   }
   ws.onopen=()=>{
-   try{ws.send(JSON.stringify({action,secret,slot}));sent=true}catch{end('connect')}
+   try{ws.send(JSON.stringify({action,secret,slot,page:firstPage}));firstPage='';sent=true}catch{end('connect')}
   };
   ws.onmessage=e=>{
    try{

@@ -3,11 +3,12 @@
 <meta charset="utf-8"><meta name="blt-catalog" content="1">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" type="image/svg+xml" href="assets/crest.svg">
 <title>Конструктор перков · BLT</title>
 <style>*{box-sizing:border-box}
 :root{color-scheme:dark;--gold:#edcc8c;--text:#fff4db;--dim:#b3c5c4;--line:#c9ab715e;--black:#101d20;--ui:"Segoe UI",sans-serif}
-body{margin:0 auto;min-height:100vh;background:radial-gradient(ellipse at 47% -5%,#28494a 0%,#14282c 45%,#0d171c 94%) fixed;color:var(--text);font:16px Georgia,"Times New Roman",serif}
+body{margin:0 auto;min-height:100vh;background:#0a1014;isolation:isolate;color:var(--text);font:16px Georgia,"Times New Roman",serif}
 header,main,footer{max-width:1550px;margin:auto;width:94%}
 header,.head,.tools,.row,footer{display:flex;align-items:center;gap:16px}
 header{padding:26px 0 23px;border-bottom:1px solid var(--line);color:var(--gold)}
@@ -57,7 +58,7 @@ code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 mon
 .danger .choice[aria-pressed=true],#reset[aria-pressed=true],#all[aria-pressed=true]{background:#66352680;border-color:#ffa984;color:#ffd2af}
 footer{justify-content:space-between;padding:18px 0 32px;border-top:1px solid var(--line);flex-wrap:wrap}
 @media(max-width:1110px){main{grid-template-columns:minmax(0,1fr) 275px}nav.panel{grid-column:1/-1;position:static;max-height:none}#skills{display:none}nav.panel{display:grid;grid-template-columns:180px minmax(0,1fr);align-items:center;gap:10px;padding:12px}nav .eyebrow{display:none}#search{margin:0}.choice strong{font-size:16px}}
-@media(max-width:770px){header{flex-wrap:wrap;gap:10px;padding:17px 0}header>svg{width:38px;height:45px}main{display:flex;flex-direction:column;padding-top:12px;gap:16px}nav.panel,aside.panel,section{width:100%}nav.panel{order:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#skills{margin-top:10px}aside.panel{position:static;max-height:none}section{order:2}.panel{padding:14px}.head{margin-bottom:13px}.tier{gap:4px;grid-template-columns:30px minmax(0,1fr)}.choice{display:block;padding:10px}.choice strong,.choice em,.desc{display:block}.choice img{width:36px;height:36px;margin-bottom:6px}.choice .desc{font-size:13px;margin-top:8px}.choices{gap:5px}.eyebrow,label[for]{font-size:10px}.commandBox{margin-top:12px}.rule{margin:12px 0}.tabs{position:sticky;top:0;z-index:2;background:#112126}.gold{padding:10px}#code,#base{margin:4px 0}}
+@media(max-width:770px){header{flex-wrap:wrap;gap:10px;padding:17px 0}header>.crest{width:38px;height:45px}main{display:flex;flex-direction:column;padding-top:12px;gap:16px}nav.panel,aside.panel,section{width:100%}nav.panel{order:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#skills{margin-top:10px}aside.panel{position:static;max-height:none}section{order:2}.panel{padding:14px}.head{margin-bottom:13px}.tier{gap:4px;grid-template-columns:30px minmax(0,1fr)}.choice{display:block;padding:10px}.choice strong,.choice em,.desc{display:block}.choice img{width:36px;height:36px;margin-bottom:6px}.choice .desc{font-size:13px;margin-top:8px}.choices{gap:5px}.eyebrow,label[for]{font-size:10px}.commandBox{margin-top:12px}.rule{margin:12px 0}.tabs{position:sticky;top:0;z-index:2;background:#112126}.gold{padding:10px}#code,#base{margin:4px 0}}
 @media(max-width:520px){.choice strong{font-size:15px}.lvl{font-size:14px}.tabs button{font-size:15px;padding-inline:5px}}
 
 .row button{flex:none}.row input{flex:1}
@@ -128,9 +129,23 @@ summary{font:13px var(--ui);color:var(--dim);cursor:pointer}details input{margin
  .tier{grid-template-columns:25px minmax(0,1fr)}.choice{padding:8px}
  .choice em{font-size:9px;letter-spacing:.5px}
 }
+
+.world,.world:after,.scene{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.world{position:fixed;overflow:hidden;z-index:-1;background:#0b1115}
+.scene{width:93%;left:17%;object-fit:cover;object-position:49% 45%;mask-image:linear-gradient(to right,transparent,#000 23%)}
+.world:after{content:"";background:
+ linear-gradient(180deg,#060d13d9,transparent 23%,transparent 65%,#060b10d4 96%,#060b10ee),
+ linear-gradient(90deg,rgba(8,14,18,.98) 0%,rgba(9,15,20,.89) 20%,rgba(10,16,20,.72) 36%,rgba(7,12,16,.22) 53%,transparent 76%)}
+@media(max-width:1000px){.scene{object-position:46% center}}
+@media(max-width:760px) and (orientation:portrait),(max-width:620px){ .world:after{background:linear-gradient(#050c13c9,transparent 20%,#07111b26 32%,#0a1116da 49%,#080f14fa 75%)}
+ .scene{top:0;left:0;width:100%;height:60%;mask-image:linear-gradient(#000 64%,transparent);object-position:53% center}
+}
+
+header>.crest{object-fit:contain;flex:none}
 </style></head>
 <body>
-<header><svg viewBox="0 0 56 60" width="54" height="58" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 8L28 3L52 8V30Q52 45 28 57Q4 45 4 30Z M9 12L28 8L47 12V30Q46 42 28 51Q10 42 9 30Z"/><path d="M28 15L33 25L28 41L23 25Z M28 16V41 M16 19L19 30L26 37 M40 19L37 30L30 37 M18 36L28 43L38 36"/></svg>
+<div class="world" aria-hidden="true"><img class="scene" alt="" src="assets/march.png"></div>
+<header><img class="crest" width="54" height="58" alt="" src="assets/crest.svg">
 <div class="brand"><div class="eyebrow">Bannerlord Twitch</div><h1 data-t="title"></h1></div>
 <div class="tools">
 <label class="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><select id="profile"></select></label>

@@ -1,5 +1,5 @@
-import {connect,localize,visit,refreshView} from './panel.js?v=release17a';
-import * as auth from './auth.js?v=release17a';
+import {connect,localize,visit,refreshView} from './panel.js?v=release18a';
+import * as auth from './auth.js?v=release18a';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
 const words = {
@@ -51,7 +51,7 @@ function setting(key,value) {
   } catch { return null; }
 }
 let lang = setting('lang') || (navigator.language.startsWith('ru')?'ru':'en');
-import {directory,population,invalidate} from './directory.js?v=release17a';
+import {directory,population,invalidate} from './directory.js?v=release18a';
 const search=new URLSearchParams(auth.requestedSearch());
 const legacy=location.pathname.match(/^\/BLTHub\/@([a-z0-9_]{1,25})\/?$/i);
 const route=legacy?.[1]||(/^[a-z0-9_]{1,25}$/i.test(search.get('profile')||'')?search.get('profile'):null);
@@ -118,7 +118,51 @@ function paintAccount(user){
   avatar.src=user.photo;
  }
 }
+const usage=$('#usage'), report=$('.usageData'), period=usage.querySelector('select');
+let summaryRows, summaryVersion=0;
+function resetUsage(user){
+ summaryVersion++;summaryRows=null;usage.open=false;usage.hidden=!cabinet||user?.login!=='sup_stark';
+ report.replaceChildren();
+}
+function showUsage(){
+ if(!summaryRows)return;
+ const table=document.createElement('table');
+ function row(cells,header=false){
+  const tr=table.insertRow();
+  for(const s of cells){const td=document.createElement(header?'th':'td');td.textContent=s;tr.append(td)}
+ }
+ row(['Событие','Без кампании','В кампании','Всего'],true);
+ const labels=[
+ ['page.','Загрузки страниц'],['page.home','Главная'],['page.profile','Профили'],['page.leaders','Лидерборды'],['page.cabinet','Кабинет'],['page.players','Игроки'],
+ ['create','Входы Twitch'],['sync','Запросы синхронизации'],['equip','Применение оформления'],['pick','Выбор рамки'],['publish','Публикация'],['hide','Снятие с публикации'],['failed','Ошибки запросов'],['bytes','Ответы Hub, КиБ']];
+ for(const [key,name] of labels){
+  const nums=[0,0];
+  for(const [d,active,k,n,bytes] of summaryRows){
+   if(d!==Number(period.value))continue;
+   if(key==='bytes')nums[+active]+=bytes;
+   else if(key==='page.'?k.startsWith(key):k===key)nums[+active]+=n;
+  }
+  row([name,...[...nums,nums[0]+nums[1]].map(v=>key==='bytes'?(v/1024).toFixed(1):String(v))])
+ }
+ const note=document.createElement('p');
+ note.textContent='По часам, включая текущий. Загрузки с обращением к Hub, включая F5. Действия считаются по запросам, без подтверждения игры. Объём ответов без служебного трафика.';
+ report.replaceChildren(table,note);
+}
+async function loadUsage(){
+ if(usage.hidden||!usage.open)return;
+ const v=++summaryVersion;
+ report.textContent='Загрузка…';
+ try{
+  const result=await auth.sync('summary','',null,true);
+  if(v!==summaryVersion)return;
+  if(result.status!=='summary'){resetUsage(null);return}
+  summaryRows=result.rows;showUsage();
+ }catch{if(v===summaryVersion)report.textContent='Не удалось загрузить статистику. Попробуй ещё раз.'}
+}
+usage.ontoggle=()=>{if(usage.open)loadUsage()};
+period.onchange=showUsage;usage.querySelector('button').onclick=loadUsage;
 function profile(user){
+ resetUsage(user);
  account=user;navigation(!!user);
  document.body.classList.toggle('browsing',players&&!!user);
  document.body.classList.toggle('signed',restricted&&!!user);

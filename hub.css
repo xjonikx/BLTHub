@@ -269,3 +269,13 @@ footer{flex-wrap:wrap;gap:12px}
 #loginTiming{max-width:min(610px,100%);margin-right:auto;line-height:1.55;font-variant-numeric:tabular-nums}
 #loginTiming summary{cursor:pointer;color:var(--gold)}
 #loginTiming p{margin:6px 0}
+
+#usage{margin:20px auto;color:#ffefcf;width:min(100%,760px);padding:14px;background:#101a22;border:1px solid #e6ba743d;border-radius:6px}
+#usage summary{cursor:pointer;color:var(--gold)}
+.usageTools{display:flex;align-items:center;gap:12px;margin:12px 0}
+#usage table{width:100%;font-size:clamp(12px,1.9vw,15px);border-collapse:collapse;font-variant-numeric:tabular-nums}
+#usage :is(td,th){border-bottom:1px solid #ffffff18;padding:7px 4px;text-align:right}
+#usage :is(td,th):first-child{text-align:left;overflow-wrap:anywhere}
+#usage th,#usage tr:nth-child(2){color:var(--gold)}
+#usage p{color:#c3bcae;font-size:13px}
+.usageData{overflow-x:auto}

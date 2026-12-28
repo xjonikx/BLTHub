@@ -1,5 +1,5 @@
-import {sync,hubCall,profileURL} from './auth.js?v=release17a';
-import {soon} from './guide.js?v=release17a';
+import {sync,hubCall,profileURL} from './auth.js?v=release18a';
+import {soon} from './guide.js?v=release18a';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){
  const n=document.createElement(tag);n.className=cls;if(text!=null)n.textContent=text;return n;

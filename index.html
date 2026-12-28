@@ -8,17 +8,17 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://static-cdn.jtvnw.net; connect-src wss://ziomvahldnyygehrpnzo.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
   <title>BLT Hub · Mount &amp; Blade II: Bannerlord</title>
   <link rel="icon" href="/BLTHub/assets/crest.svg">
-  <link rel="stylesheet" href="/BLTHub/hub.css?v=release17a">
-  <link rel="stylesheet" href="/BLTHub/wardrobe.css?v=release17a">
-  <link rel="stylesheet" href="/BLTHub/armory.css?v=release17a">
-  <link rel="modulepreload" href="/BLTHub/auth.js?v=release17a">
-  <link rel="modulepreload" href="/BLTHub/config.js?v=release17a">
-  <link rel="modulepreload" href="/BLTHub/panel.js?v=release17a">
-  <link rel="modulepreload" href="/BLTHub/wardrobe.js?v=release17a">
-  <link rel="modulepreload" href="/BLTHub/directory.js?v=release17a">
-  <link rel="modulepreload" href="/BLTHub/guide.js?v=release17a">
-  <script type="module" src="/BLTHub/app.js?v=release17a"></script>
-  <link rel="stylesheet" href="/BLTHub/obs.css?v=release17a">
+  <link rel="stylesheet" href="/BLTHub/hub.css?v=release18a">
+  <link rel="stylesheet" href="/BLTHub/wardrobe.css?v=release18a">
+  <link rel="stylesheet" href="/BLTHub/armory.css?v=release18a">
+  <link rel="modulepreload" href="/BLTHub/auth.js?v=release18a">
+  <link rel="modulepreload" href="/BLTHub/config.js?v=release18a">
+  <link rel="modulepreload" href="/BLTHub/panel.js?v=release18a">
+  <link rel="modulepreload" href="/BLTHub/wardrobe.js?v=release18a">
+  <link rel="modulepreload" href="/BLTHub/directory.js?v=release18a">
+  <link rel="modulepreload" href="/BLTHub/guide.js?v=release18a">
+  <script type="module" src="/BLTHub/app.js?v=release18a"></script>
+  <link rel="stylesheet" href="/BLTHub/obs.css?v=release18a">
 </head>
 <body class="starting">
   <div id="startup" role="status"><img src="/BLTHub/assets/crest.svg" width="38" height="42" alt="">BLT Hub</div>
@@ -80,6 +80,10 @@
       </div>
       <p role="status" id="notice" aria-live="polite" aria-atomic="true"></p>
       <div id="content"></div>
+      <details id="usage" hidden><summary>Статистика сайта</summary>
+        <div class="usageTools"><select aria-label="Период"><option value="1">24 ч</option><option value="7">7 дней</option><option value="30">30 дней</option></select>
+        <button type="button" class="choose">Обновить</button></div>
+        <div class="usageData" aria-live="polite"></div></details>
       <details id="transport"><summary data-text="diagnostics">Диагностика связи</summary><pre></pre></details>
     </section>
   </main>
