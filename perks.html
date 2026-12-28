@@ -170,6 +170,11 @@ const expected=params.get('tree');
 let badLink=false;
 const requested=params.get('mod')==='vanilla'?'native':params.get('mod');
 let profile=Object.hasOwn(catalogs,requested)?requested:document.documentElement.dataset.profile;
+if(requested && requested==='rot' && !Object.hasOwn(catalogs,requested)){
+ const notice=document.createElement('p');
+ notice.textContent=params.get('lang')==='ru'?'Каталог ROT ещё не опубликован. Выбери доступную сборку.':'The ROT catalog is not published yet. Choose an available mod.';
+ document.body.prepend(notice);
+}
 function stored(key){try{return localStorage.getItem(key)}catch{return null}}
 function store(key,value){try{localStorage.setItem(key,value)}catch{}}
 let data=catalogs[profile],lang=params.get('lang')||stored('blt-perks-v2/lang')||data.lang;

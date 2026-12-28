@@ -1,4 +1,4 @@
-import { CLIENT_ID, BASE, API_KEY } from './config.js?v=hall11';
+import { CLIENT_ID, BASE, API_KEY } from './config.js?v=release13';
 
 const ROOT='https://xjonikx.github.io/BLTHub/';
 const OAUTH='https://id.twitch.tv/oauth2/';
@@ -66,7 +66,10 @@ export function takeInitial(){
   const value=initial;initial=undefined;return value;
 }
 export function saved(){
-  try{return !!sessionStorage.getItem(SESSION)}catch{return false}
+  try{
+    const s=JSON.parse(sessionStorage.getItem(SESSION));
+    return !!s?.account?.login && s.until>Date.now();
+  }catch{return false}
 }
 function persist(s){
   // Never persist the Twitch token or the hero payload.
@@ -91,10 +94,11 @@ async function resume(expire){
   }
   // Confirm the session before displaying the account. Reuse this response in the panel.
   try{
-    const panel=await recover(()=>rpc(s.ticket,'read'),()=>s.until>Date.now());
+    const full=new URLSearchParams(location.search).get('page')==='cabinet';
+    const panel=await recover(()=>rpc(s.ticket,full?'read':'check'),()=>s.until>Date.now());
     if(!panel?.status||panel.status==='expired'||panel.status==='closed')fail('expired');
     current={ticket:s.ticket,until:s.until,account:s.account};
-    initial=panel;
+    if(full)initial=panel;
     timer=setTimeout(expire,Math.max(0,s.until-Date.now()));
     return s.account;
   }catch(e){

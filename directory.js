@@ -1,6 +1,6 @@
-import {sync} from './auth.js?v=hall11';
-import {soon} from './guide.js?v=hall11';
-import {BASE,API_KEY} from './config.js?v=hall11';
+import {sync} from './auth.js?v=release13';
+import {soon} from './guide.js?v=release13';
+import {BASE,API_KEY} from './config.js?v=release13';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){
  const n=document.createElement(tag);n.className=cls;if(text!=null)n.textContent=text;return n;
@@ -15,7 +15,13 @@ function rankings(){
 }
 export async function population(){
  const box=$('.population');
- try{const data=await rankings();box.querySelector('b').textContent=Number(data.count).toLocaleString(document.documentElement.lang);box.hidden=false}
+ try{
+  const res=await fetch(BASE+'/rest/v1/rpc/hub_population',{headers:{apikey:API_KEY,'Content-Type':'application/json'},method:'POST',credentials:'omit',cache:'no-store',body:'{}',signal:AbortSignal.timeout(9000)});
+  if(!res.ok)throw Error();
+  const info=await res.json();
+  if(info.slot)$('#perks').href='perks.html?lang='+document.documentElement.lang+'&mod='+encodeURIComponent(info.slot.toLowerCase());
+  box.querySelector('b').textContent=Number(info.count??info).toLocaleString(document.documentElement.lang);box.hidden=false;
+ }
  catch{box.querySelector('b').textContent='—';box.hidden=false}
 }
 const boards={
@@ -33,7 +39,7 @@ function entry(v,place,score){
  const link=el('a','rank'),name=el('span','',v.hero);
  name.append(el('small','','@'+v.login));
  link.append(el('b','',place),name,el('strong','',score));
- link.href='/BLTHub/@'+encodeURIComponent(v.login);
+ link.href='/BLTHub/@'+encodeURIComponent(v.login)+(v.scope?'?campaign='+encodeURIComponent(v.scope):'');
  return link;
 }
 function ladder(data,lang,t){

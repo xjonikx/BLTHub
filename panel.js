@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=hall11';
-import {sync,design,lookup,watch} from './auth.js?v=hall11';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release13';
+import {sync,design,lookup,watch} from './auth.js?v=release13';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -95,6 +95,7 @@ const normal=name=>name.replaceAll('’',"'").toLowerCase();
 function matches(name,i){
  return ['ru','en'].some(locale=>normal(describeItem(i,locale))===normal(name));
 }
+let awardView;
 function awards(d,visit=false){
  const labels=lang==='ru'?['Фоны','Рамки','Эмблемы','Эффекты','Кампания']:['Backgrounds','Frames','Emblems','Effects','Campaign'];
  const groups=labels.map(()=>[]);
@@ -103,21 +104,24 @@ function awards(d,visit=false){
   if(!a.done && a.enabled===false)continue;
   const name=cleanTitle(a.name);
   let item=visit?a.item:d.library?.findIndex(x=>x.id===a.id);
-  if(visit && item==null && prefix.test(a.name))item=d.unlocked.find(i=>i>=0 && i<38 && matches(name,i));
-  if(!Number.isInteger(item)||item<0||item>=38)item=-1;
+  if(visit && item==null && prefix.test(a.name))item=d.unlocked.find(i=>i>=0 && i<44 && matches(name,i));
+  if(!Number.isInteger(item)||item<0||item>=44)item=-1;
   const title=item>=0 && matches(name,item)?describeItem(item,lang):name;
-  const category=item<0?(a.unlocked>=0?1:4):item<26?0:item<29?1:item<33?2:3;
+  const category=item<0?(a.unlocked>=0?1:4):item<26?0:item<29||item>=38&&item<42?1:item<33?2:3;
   groups[category].push({...a,item,title});
  }
  const root=node('section','awards exhibit'),bar=node('div','awardTabs'),grid=node('div','tiles'),pager=node('div','switcher');
  const options=node('div','awardOptions');
- let category=groups.findIndex(g=>g.length),offset=0;
- if(category<0)return [empty(t('Пока нет достижений','No achievements yet'))];
+ const key=JSON.stringify([visit,d.heroId,d.login,d.profile,d.hero]);
+ const saved=awardView?.key===key?awardView:null;
+ let category=groups[saved?.category]?.length?saved.category:groups.findIndex(g=>g.length),offset=saved?.offset||0;
+ if(category<0)return empty(t('Пока нет достижений','No achievements yet'));
  const filter=node('select');
  filter.setAttribute('aria-label',t('Показать достижения','Show achievements'));
  filter.add(new Option(t('Все','All'),'all'));
  filter.add(new Option(t('Получены','Earned'),'yes'));
  filter.add(new Option(t('В процессе','In progress'),'no'));
+ if(saved)filter.value=saved.filter;
  filter.onchange=()=>{offset=0;show()};
  function turn(step){
   const b=button(step<0?'‹':'›',()=>{offset+=step;show()},'turn');
@@ -135,6 +139,7 @@ function awards(d,visit=false){
   for(const b of bar.children)b.setAttribute('aria-pressed',String(+b.dataset.group===category));
   const rows=groups[category].filter(a=>filter.value==='all'||a.done===(filter.value==='yes'));
   const size=matchMedia("(max-width:740px)").matches?2:4,pages=Math.ceil(rows.length/size);
+  offset=Math.max(0,Math.min(offset,pages-1));awardView={key,category,offset,filter:filter.value};
   prev.disabled=offset===0;next.disabled=offset>=pages-1;pager.hidden=pages<=1;
   pos.textContent=(offset+1)+' / '+pages;
   grid.replaceChildren();
@@ -165,7 +170,13 @@ function awards(d,visit=false){
   }
  }
  options.append(bar);if(!visit)options.append(filter);options.append(pager);
- root.append(options,grid);show();return [root];
+ root.append(options,grid);show();
+ const media=matchMedia('(max-width:740px)');
+ const resize=()=>{if(!root.isConnected)return;offset=media.matches?offset*2:Math.floor(offset/2);show()};
+ media.addEventListener('change',resize);
+ const observer=new MutationObserver(()=>{if(!root.isConnected){media.removeEventListener('change',resize);observer.disconnect()}});
+ observer.observe(document.querySelector('main'),{subtree:true,childList:true});
+ return [root];
 }
 function skins(d){
  const preview=!d,catalog=state.catalog,s=d?.styles||{locked:catalog?.locked??0};
@@ -302,12 +313,12 @@ function collections(d){
     body.querySelector('.skinGuide')?.prepend(cta);
    }
  }
- t(['Рамки в игре','Кричалки','Титулы','Фоны и эффекты'],['In-game frames','Battle cries','Titles','Backgrounds & effects']).forEach((v,i)=>menu.append(button(v,()=>choose(i))));
+ t(['Рамки в игре','Кричалки','Титулы','Личный HUD'],['In-game frames','Battle cries','Titles','Personal HUD']).forEach((v,i)=>menu.append(button(v,()=>choose(i))));
  choose(collection);
  return [menu,body];
 }
 function character(d){
- if(!d)return empty(t('Герой пока не загружен.','No hero loaded yet.'));
+ if(!d)return empty(t('Для первой привязки нажми «Синхронизировать», когда кампания запущена.','Click Sync while the campaign is running to link your character.'));
  const records=node('div','tiles');
  const role=node('section','record'),battle=node('section','record');
  role.append(node('h3','',t('Персонаж','Character')),pair(t('Класс','Class'),d.role||'—'),pair(t('Титул','Title'),d.title||'—'),pair(t('Клан','Clan'),d.clan||'—'),pair(t('Королевство','Kingdom'),d.kingdom||'—'));
@@ -347,6 +358,7 @@ function display(render=true){
  if(!user)return;
  const details=$('#syncInfo');
  const current=state.online;
+ if(state.profile||state.active)document.querySelector('#perks').href='perks.html?lang='+lang+'&mod='+encodeURIComponent((state.profile||state.active).toLowerCase());
  const uncertain=phase==='retry'&&busy||['network','server','access','badReply','limited','timeout'].includes(error);
  const status=uncertain?t('Связь не подтверждена','Connection unconfirmed'):
   link==='offline'?t('Игра не на связи','Game offline'):
@@ -483,7 +495,7 @@ async function load(op,chosen='',initial,once=false){
 }
 export function localize(value){lang=value;if(visitor)renderVisit();else display()}
 export function connect(account,expired,initial){
- ++session;channel?.stop();channel=null;clearDraft();clearTimeout(recheck);recheck=null;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
+ ++session;channel?.stop();channel=null;clearDraft();awardView=null;clearTimeout(recheck);recheck=null;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
  user=account;onExpiry=expired;state={};busy=false;page=3;collection=0;cooldown=0;error='';
  clearInterval(pulse);
  document.body.classList.toggle('signed',!!user);
@@ -503,8 +515,9 @@ window.addEventListener('online',()=>{
 
 let visitor;
 export async function visit(login){
+ const scope=new URLSearchParams(location.search).get('campaign');
  visitor={loading:true};renderVisit();
- try{visitor=await lookup(login)}catch{visitor={failed:true}}
+ try{visitor=await lookup(login+(/^[a-f0-9]{32}$/.test(scope)?'~'+scope:''))}catch{visitor={failed:true}}
  renderVisit();
 }
 function renderVisit(){
@@ -540,7 +553,7 @@ function renderVisit(){
    }],
    [t('Статистика','Statistics'),()=>describe(d,false)],
    [t('Достижения','Achievements')+' · '+d.awards.length,()=>awards(d,true)],
-   [t('Коллекция','Collection')+' · '+d.unlocked.length+' / 38',()=>[publicItems(d.unlocked,lang)]]
+   [t('Коллекция','Collection')+' · '+d.unlocked.length+' / '+(d.size||38),()=>[publicItems(d.unlocked,lang,d.size||38)]]
  ];
  const show=i=>{
    visitTab=i;

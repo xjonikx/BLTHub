@@ -33,6 +33,7 @@ const badges=[
   "M3 3l5 1 12 13-3 3L4 8zM21 21l-2-2m-5 2 7-7M3 21l6-6m-6-1 7 7M14 8l3-4 4-1-1 5-4 3",
   "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"];
 function edging(f){
+ if(f>=4 && f<=7)return '<img alt="" class="courtFrame" src="assets/collection/frame'+(34+f)+'.png">';
  if(!f)return '';
  const art=f===2?'<path d="M1 42 5 24 6 8 21 5 60 1 36 7 11 10 7 29ZM9 12 Q28 6 19 14Q14 19 11 17L10 25Q24 21 24 10L47 8 28 12Q16 32 9 29ZM5 9 13 3 6 3z"/><path d="M5 5L11 12 5 19 0 12Z" stroke="#fff6" fill="#60401d"/><path d="M5 8L8 12 5 16 2 12Z" fill="#fff2b0"/>':f===3?'<path d="M0 0H60L21 6 9 20 1 42Z M7 5V17L19 5ZM11 21 25 7 45 7 27 9Z" fill-rule="evenodd"/><path d="M12 9 24 10 11 22z" fill="#ffffff88"/>':'<path d="M0 0H46L36 5H15L4 16V35L0 40Z"/><circle cx="7" cy="7" r="2" fill="#181412"/>';
  return ['','r','b','r b'].map(pos=>'<svg class="jewel '+pos+'" viewBox="0 0 62 43" fill="var(--ink)">'+art+'</svg>').join('')+'<svg viewBox="0 0 480 150" preserveAspectRatio="none" fill="none" stroke="var(--ink)" stroke-width=".7"><path d="M6 38V112L30 144H450L474 112V38L450 6H30Z" opacity=".66"/><path fill="var(--ink)" d="M173 1H307L252 4 240 9 228 4Z M173 149H307L252 146 240 141 228 146Z"/><path d="M219 5L240 12 261 5M219 145L240 138 261 145"/></svg>';
@@ -76,6 +77,8 @@ function paint(box,s){
  box.style.borderRadius=s?s.radius+'px':'';
  if(!s)return;
  const layers=node('div','regalia');
+ layers.classList.toggle('floatHud',!!s.floatHud);
+ layers.classList.toggle('beatHud',!!s.beatHud);
  layers.setAttribute('aria-hidden','true');
  if(s.enter&&box.classList.contains('hero'))layers.classList.add('arrive');
  layers.style.backgroundColor=s.base;
@@ -112,7 +115,9 @@ function paint(box,s){
 const names=[
  ['Сталь','Steel'],['Филигрань','Filigree'],['Кристалл','Crystal'],
  ['Корона','Crown'],['Щит','Shield'],['Клинки','Blades'],['Звезда','Star'],
- ['Блик','Shine'],['Искры','Sparks'],['Пульсация','Pulse'],['Появление','Entrance'],['Свечение','Glow']
+ ['Блик','Shine'],['Искры','Sparks'],['Пульсация','Pulse'],['Появление','Entrance'],['Свечение','Glow'],
+ ['Солнечный двор','Sun Court'],['Ледяная клятва','Frostbound'],['Багровая клятва','Crimson Oath'],['Лесная корона','Verdant Crown'],
+ ['Парение','Levitation'],['Ритм битвы','Battle rhythm']
 ];
 export function describeItem(i,lang){
  const n=lang==='ru'?0:1;
@@ -120,12 +125,13 @@ export function describeItem(i,lang){
 }
 function decode(code){
  const i=code&31;
- return {...preset(i),color:'#ffda8b',frame:(code>>5)&3,badge:(code>>7)&7,
+ return {...preset(i),color:'#ffda8b',frame:((code>>5)&3)|((code>>13)&4),floatHud:!!(code&65536),beatHud:!!(code&131072),badge:(code>>7)&7,
   shine:!!(code&1024),sparks:!!(code&2048),pulse:!!(code&4096),enter:!!(code&8192),glow:code&16384?24:0};
 }
 function parts(code){
  const s=decode(code),ids=[s.art];
- if(s.frame)ids.push(25+s.frame);
+ if(s.frame)ids.push(s.frame<4?25+s.frame:34+s.frame);
+ if(s.floatHud)ids.push(42);if(s.beatHud)ids.push(43);
  if(s.badge)ids.push(28+s.badge);
  for(let i=0;i<5;i++)if(code&(1024<<i))ids.push(33+i);
  return ids;
@@ -136,11 +142,11 @@ export function dress(box,code,hero){
 export function rewardPreview(i,lang){
  const sample=node('div','exhibitSample');
    if(i<26)sample.append(picture(i,true));
-   else if(i<29){
-    const rim=node('div','rim');rim.innerHTML=edging(i-25);sample.append(rim);
+   else if(i<29||(i>=38&&i<42)){
+    const rim=node('div','rim');rim.innerHTML=edging(i<29?i-25:i-34);sample.append(rim);
    }else if(i<33)sample.append(emblem(i-29));
    else{
-    const code=1024<<(i-33);
+    const code=i<38?1024<<(i-33):65536<<(i-42);
     const look=decode(code);
     paint(sample,look);
     sample.querySelector('.cloth').remove();
@@ -150,12 +156,12 @@ export function rewardPreview(i,lang){
    }
  return sample;
 }
-export function publicItems(ids,lang){
+export function publicItems(ids,lang,size=44){
  const root=node('div','exhibit');
  const labels=lang==='ru'?['Фоны','Рамки','Эмблемы','Эффекты']:['Backgrounds','Frames','Emblems','Effects'];
- const ranges=[0,26,29,33,38];
+ const ranges=Array.from({length:Math.min(size,44)},(_,i)=>i<26?0:i<29||i>=38&&i<42?1:i<33?2:3);
  labels.forEach((label,k)=>{
-  const owned=ids.filter(i=>i>=ranges[k]&&i<ranges[k+1]);
+  const owned=ids.filter(i=>ranges[i]===k);
   if(!owned.length)return;
   const grid=node('div','artGrid');
   for(const i of owned){
@@ -163,7 +169,7 @@ export function publicItems(ids,lang){
    tile.append(sample,node('span','itemName',describeItem(i,lang)));
    grid.append(tile);
   }
-  root.append(node('h3','',label+' · '+owned.length+' / '+(ranges[k+1]-ranges[k])),grid);
+  root.append(node('h3','',label+' · '+owned.length+' / '+ranges.filter(x=>x===k).length),grid);
  });
  if(!ids.length)root.append(node('p','note',lang==='ru'?'Пока нет открытых предметов':'No items unlocked yet'));
  return root;
@@ -180,6 +186,7 @@ export function wardrobe(hero,account,lang,api){
  function lock(i){
   if(open(i))return '';
   const def=hero?.achievements.find(a=>a.id===library[i]?.id);
+  if(!def && i>=library.length)return t('Обнови данные героя','Refresh your character');
   if(!def)return library.length?t('Недоступно','Unavailable'):t('Нужна синхронизация','Sync required');
   const req=def.rules.map(r=>api.ruleName(r)+(r.goal==null?'':' · '+t('сейчас ','now ')+r.now));
   if(def.before)req.unshift(hero.achievements.find(a=>a.id===def.before)?.name);
@@ -200,26 +207,36 @@ export function wardrobe(hero,account,lang,api){
   reset.disabled=!api.enabled;actions.append(reset);
  }
  const demo=node('div','demo');
- demo.append(head,preview,actions,feedback);
- tools.append(node('p','lookHelp',t('Один набор для кричалок, серий убийств, достижений и карточки в боевом оверлее. Закрытые предметы можно примерить.','One design for battle cries, streaks, achievements and the battle overlay. You can try on locked items.')),demo);
+ const modes=node('div','hudModes');
+ const health=node('div','hudHealth');
+ const samples=[t('Карточка','Card'),t('Кричалка','Battle cry'),t('HUD в OBS','OBS HUD')];
+ function mode(i){
+  preview.classList.toggle('hudExample',i===2);
+  caption.lastElementChild.textContent=i===0?hero?.title||hero?.role||'Twitch':i===1?hero?.cries?.find(c=>c.active)?.text||t('Вперёд!','Forward!'):t('Здоровье','Health')+' · 75%';
+  [...modes.children].forEach((el,k)=>el.setAttribute('aria-pressed',String(i===k)));
+ }
+ samples.forEach((v,i)=>modes.append(btn(v,()=>mode(i),'original')));
+ preview.append(health);mode(0);
+ demo.append(head,modes,preview,actions,feedback);
+ tools.append(node('p','lookHelp',t('Личный HUD действует на карточке в OBS, кричалках, сериях убийств и достижениях. Шапка профиля сохраняется отдельно.','Your HUD appears in OBS, battle cries, streaks and achievements. Save your profile banner separately.')),demo);
  const picks=[];
  function choice(wrap,label,id,mask,value,icon){
-  const b=btn('',()=>{draft.code=(draft.code&~mask)|((mask>=1024&&(draft.code&mask))?0:value);update()});
+  const b=btn('',()=>{draft.code=(draft.code&~mask)|(((mask&(mask-1))===0&&mask>=1024&&(draft.code&mask))?0:value);update()});
   if(icon)b.append(icon);
   b.append(node('span','',label));
   if(id>=0&&!open(id)){b.classList.add('sealed');b.title=lock(id);b.setAttribute('aria-label',label+' · '+lock(id))}
   wrap.append(b);picks.push({b,mask,value});
  }
- for(const [label,start,n,shift] of [[t('Рамка','Frame'),26,3,5],[t('Эмблема','Emblem'),29,4,7],[t('Эффекты','Effects'),33,5,10]]){
+ for(const [label,start,n,shift] of [[t('Рамка','Frame'),26,7,5],[t('Эмблема','Emblem'),29,4,7],[t('Эффекты','Effects'),33,7,10]]){
   const row=node('div','lookChoices '+(start===26?'frameChoices':'badgeChoices five'));
   tools.append(node('h4','',label),row);
   for(let i=start===33?1:0;i<=n;i++){
-   const id=i?start+i-1:-1;
+   const id=!i?-1:start===26&&i>3?34+i:start===33&&i>5?36+i:start+i-1;
    let icon;
    if(i&&start===26){icon=node('div','rim');icon.innerHTML=edging(i)}
    if(i&&start===29)icon=emblem(i-1);
-   const bit=1<<(9+i);
-   choice(row,i?title(id):t('Нет','None'),id,start===33?bit:n===3?96:896,start===33?bit:i<<shift,icon);
+   const bit=1<<(i>5?10+i:9+i);
+   choice(row,i?title(id):t('Нет','None'),id,start===33?bit:start===26?32864:896,start===33?bit:start===26&&i>3?32768|((i-4)<<5):i<<shift,icon);
   }
  }
  const sharing=node('section','shareBox');
