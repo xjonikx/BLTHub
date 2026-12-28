@@ -1,4 +1,11 @@
 *{box-sizing:border-box}
+.starting :is(header,main,footer),body:not(.starting) #startup{display:none}
+#startup{margin:auto;display:flex;align-items:center;gap:12px;color:var(--gold);font:20px var(--serif);animation:startShow .2s .25s backwards}
+@keyframes startShow{from{opacity:0}}
+.signed .world{background:radial-gradient(ellipse at 74% 0,#223847,transparent 65%),#0b1115}
+#status:empty,#notice:empty{display:none}
+#retryRead{margin-left:auto}
+#refresh:before,#refresh:after{pointer-events:none}
 :root{color-scheme:dark;--gold:#f2ca89;--ivory:#fff1d2;--edge:clamp(22px,5vw,110px);--serif:Georgia,'Times New Roman',serif}
 body{margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;background:#0a1014;color:#fff4e2;font:16px/1.5 "Segoe UI",sans-serif;isolation:isolate}
 [hidden],.defs{display:none!important}
@@ -125,7 +132,7 @@ h2{font:normal 28px var(--serif);margin:10px 0;color:var(--gold)}
 #notice:not(:empty){background:#a67d3412}
 #notice:empty{display:none}
 .empty{font-size:18px;color:#efe2ca;margin:40px auto;max-width:570px;text-align:center}
-.hero{padding:34px 30px;display:flex;gap:22px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:linear-gradient(90deg,#0d1822 0%,#0d1822a0 60%,#0d1822e8),url('assets/march.png') center 37%/cover}
+.hero{padding:34px 30px;display:flex;gap:22px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:linear-gradient(90deg,#0d1822 0%,#0d1822a0 60%,#0d1822e8),url('assets/blt-art/6.jpg') center 37%/cover}
 .identity{max-width:100%;overflow-wrap:anywhere}
 .identity small,.record small{color:var(--gold);text-transform:uppercase;letter-spacing:.16em;font-size:11px;font-weight:600}
 .identity h2{text-align:left;font-size:clamp(25px,4vw,44px);color:var(--ivory);margin:7px 0}

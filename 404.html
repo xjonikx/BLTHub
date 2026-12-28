@@ -9,19 +9,26 @@
   <meta name="robots" content="noindex">
   <title>BLT Hub · Mount &amp; Blade II: Bannerlord</title>
   <link rel="icon" href="assets/crest.svg">
-  <link rel="stylesheet" href="hub.css?v=release14a">
-  <link rel="stylesheet" href="wardrobe.css?v=release14a">
-  <link rel="stylesheet" href="armory.css?v=release14a">
-  <link rel="preload" href="assets/march.png" as="image" fetchpriority="high">
-  <script type="module" src="app.js?v=release14a"></script>
-  <link rel="stylesheet" href="obs.css?v=release14a">
+  <link rel="stylesheet" href="hub.css?v=release15a">
+  <link rel="stylesheet" href="wardrobe.css?v=release15a">
+  <link rel="stylesheet" href="armory.css?v=release15a">
+  <link rel="modulepreload" href="auth.js?v=release15a">
+  <link rel="modulepreload" href="config.js?v=release15a">
+  <link rel="modulepreload" href="panel.js?v=release15a">
+  <link rel="modulepreload" href="wardrobe.js?v=release15a">
+  <link rel="modulepreload" href="directory.js?v=release15a">
+  <link rel="modulepreload" href="guide.js?v=release15a">
+  <script type="module" src="app.js?v=release15a"></script>
+  <link rel="stylesheet" href="obs.css?v=release15a">
 </head>
-<body>
+<body class="starting">
+  <div id="startup" role="status"><img src="assets/crest.svg" width="38" height="42" alt="">BLT Hub</div>
+  <noscript>Для работы BLT Hub нужен JavaScript. Enable JavaScript to use BLT Hub.</noscript>
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c-5.8 4.7-5.8 14.3 0 19 5.8-4.7 5.8-14.3 0-19Z"/></symbol>
   </svg>
   <div class="world" aria-hidden="true">
-    <img class="scene" src="assets/march.png" alt="" fetchpriority="high">
+    <img class="scene" hidden alt="" decoding="async">
   </div>
   <header>
     <a class="brand" href="/BLTHub/"><img src="assets/crest.svg" alt="" width="42" height="46"><span>BannerlordTwitch</span></a>
@@ -49,7 +56,7 @@
       <div class="rule" aria-hidden="true"><b></b><i></i><b></b></div>
       <p class="motto" data-text="motto">Твой путь. Твоя история.</p>
       <a class="population" hidden><span data-text="population"></span> <b></b></a>
-      <section id="guest">
+      <section id="guest" hidden>
         <button id="login" class="cta" disabled>
           <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path fill-rule="evenodd" d="M5 0 0 5v17h6v2h3l3-3h4l7-7V0H5Zm1.5 1.7h14.8v11.6l-3.8 3.8h-4.1l-3.8 3.8v-3.8H6.5V1.7Zm5 3.5h1.7v6h-1.7Zm5 0h1.7v6h-1.7Z"/></svg>
           <span data-text="login">Войти через Twitch</span>
@@ -69,6 +76,7 @@
       <div class="syncLine">
         <div id="syncInfo"></div>
         <select id="profileSlot" hidden></select>
+        <button id="retryRead" class="choose" hidden></button>
         <button id="refresh" class="cta"></button>
       </div>
       <p role="status" id="notice" aria-live="polite" aria-atomic="true"></p>

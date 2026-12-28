@@ -1,29 +1,41 @@
-import {sync} from './auth.js?v=release14a';
-import {soon} from './guide.js?v=release14a';
-import {BASE,API_KEY} from './config.js?v=release14a';
+import {sync} from './auth.js?v=release15a';
+import {soon} from './guide.js?v=release15a';
+import {BASE,API_KEY} from './config.js?v=release15a';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){
  const n=document.createElement(tag);n.className=cls;if(text!=null)n.textContent=text;return n;
+}
+// Only public, non-personal responses go into the shared cache.
+function cached(name){
+ try{
+  const v=JSON.parse(localStorage.getItem('blthub.public15.'+name));
+  if(v?.time>Date.now()-300000)return v.data;
+ }catch{}
+}
+function save(name,data){
+ try{localStorage.setItem('blthub.public15.'+name,JSON.stringify({time:Date.now(),data}))}catch{}
 }
 let pending;
 export function invalidate(){pending=null}
 function rankings(){
  if(!pending)pending=fetch(BASE+'/rest/v1/rpc/hub_board',{
   headers:{apikey:API_KEY,'Content-Type':'application/json'},method:'POST',body:'{}',
-  credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(9000)
+  credentials:'omit',signal:AbortSignal.timeout(4500)
  }).then(r=>{if(!r.ok)throw Error();return r.json()}).catch(e=>{pending=null;throw e});
  return pending;
 }
 export async function population(){
- const box=$('.population');
+ const box=$('.population'),previous=cached('population');
+ box.querySelector('b').textContent=previous?Number(previous.count??previous).toLocaleString(document.documentElement.lang):'…';
+ box.hidden=false;
  try{
-  const res=await fetch(BASE+'/rest/v1/rpc/hub_population',{headers:{apikey:API_KEY,'Content-Type':'application/json'},method:'POST',credentials:'omit',cache:'no-store',body:'{}',signal:AbortSignal.timeout(9000)});
+  const res=await fetch(BASE+'/rest/v1/rpc/hub_population',{headers:{apikey:API_KEY,'Content-Type':'application/json'},method:'POST',credentials:'omit',body:'{}',signal:AbortSignal.timeout(4500)});
   if(!res.ok)throw Error();
-  const info=await res.json();
+  const info=await res.json();save("population",info);
   if(info.slot)$('#perks').href='perks.html?lang='+document.documentElement.lang+'&mod='+encodeURIComponent(info.slot.toLowerCase());
   box.querySelector('b').textContent=Number(info.count??info).toLocaleString(document.documentElement.lang);box.hidden=false;
  }
- catch{box.querySelector('b').textContent='—';box.hidden=false}
+ catch{if(previous)return;box.querySelector('b').textContent='—';box.hidden=false}
 }
 const boards={
  gold:['Самые богатые игроки','Richest players'],
@@ -119,11 +131,15 @@ export async function directory(tab,lang,title,expire){
  if(tab==='players')return roster(body,token,t,expire);
  if(tab!=='leaders'){body.append(el('p','empty',soon[lang]));return}
  body.textContent=t('Загрузка…','Loading…');
+ const previous=cached('board');
+ if(previous?.boards)body.replaceChildren(ladder(previous,lang,t));
  try{
   const data=await rankings();if(token!==run)return;
+  save('board',data);
   head.append(el('small','',[data.slot,'TOP 10'].filter(Boolean).join(' · ')));
-  body.replaceChildren(ladder(data,lang,t));
+  if(JSON.stringify(previous)!==JSON.stringify(data))body.replaceChildren(ladder(data,lang,t));
  }catch{
+  if(previous?.boards){head.append(el('small','',t('Сохранённые данные','Cached data')));return}
   const retry=el('button','choose',t('Повторить загрузку','Retry'));
   retry.onclick=()=>directory(tab,lang,title,expire);body.replaceChildren(retry);
  }

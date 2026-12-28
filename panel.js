@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release14a';
-import {sync,design,lookup,watch} from './auth.js?v=release14a';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release15a';
+import {sync,design,lookup,watch,cachedPanel,rememberPanel} from './auth.js?v=release15a';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -289,7 +289,7 @@ function titles(d){
  return [card];
 }
 function empty(text){
- return [node('p','empty',text+' '+t('Нажми «Синхронизировать», когда ведущий загрузит кампанию.','Click Sync when the streamer loads the campaign.'))];
+ return [node('p','empty',text)];
 }
 function collections(d){
  const menu=node('div','subnav'), body=node('div','collectionBody');
@@ -301,6 +301,7 @@ function collections(d){
      const reply=await design(action,state.profile,state.updated,id);
      if(session!==stamp||!['published','hidden'].includes(reply?.status))throw Error();
      state.sharing=action==='hide'?null:{login:user.login,slot:state.profile,here:true,banner:id};
+     rememberPanel(state);
      view();
    }
  })];
@@ -318,7 +319,7 @@ function collections(d){
  return [menu,body];
 }
 function character(d){
- if(!d)return empty(t('Для первой привязки нажми «Синхронизировать», когда кампания запущена.','Click Sync while the campaign is running to link your character.'));
+ if(!d)return empty(t('У тебя пока нет сохранённого персонажа. Нажми «Синхронизировать», чтобы получить героя из игры.','Click Sync while the campaign is running to link your character.'));
  const records=node('div','tiles');
  const role=node('section','record'),battle=node('section','record');
  role.append(node('h3','',t('Персонаж','Character')),pair(t('Класс','Class'),d.role||'—'),pair(t('Титул','Title'),d.title||'—'),pair(t('Клан','Clan'),d.clan||'—'),pair(t('Королевство','Kingdom'),d.kingdom||'—'));
@@ -351,6 +352,9 @@ function updateButton(){
  const b=$('#refresh');if(!b)return;
  const left=Math.max(0,Math.ceil((cooldown-Date.now())/1000));
  b.disabled=busy||left>0;
+ if(!left)clearInterval(pulse);
+ const retry=$('#retryRead');retry.hidden=!readError||busy;
+ retry.textContent=t('Повторить загрузку','Retry loading');
  b.textContent=busy?t('Обновление…','Updating…'):t('Синхронизировать','Sync')+(left?' · '+left+t(' с','s'):'');
  if(!left)clearInterval(pulse);
 }
@@ -361,7 +365,7 @@ function display(render=true){
  if(state.profile||state.active)document.querySelector('#perks').href='perks.html?lang='+lang+'&mod='+encodeURIComponent((state.profile||state.active).toLowerCase());
  const uncertain=phase==='retry'&&busy||['network','server','access','badReply','limited','timeout'].includes(error);
  const status=uncertain?t('Связь не подтверждена','Connection unconfirmed'):
-  link==='offline'?t('Игра не на связи','Game offline'):
+  link==='offline'||link==='unknown'?t(state.data?'Сохранённый профиль':'Личный кабинет',state.data?'Saved profile':'Dashboard'):
   link==='delayed'?t('Ответ игры задерживается','Game response delayed'):
   link==='unchecked'?t('Последняя кампания','Last campaign'):t('Кампания','Campaign');
  const info=status+(state.active&&link!=='offline'?' · '+state.active:'');
@@ -372,12 +376,13 @@ function display(render=true){
  slot.disabled=busy;slot.setAttribute('aria-label',t('Сохранённый профиль','Saved profile'));
  slot.replaceChildren(...(state.profiles||[]).map(k=>new Option(k,k,false,k===state.profile)));
  const messages={
-  retry:t('Восстанавливаем связь… Попытка ','Reconnecting… Attempt ')+retryCount+' / 4',
+  retry:t('Восстанавливаем связь… Попытка ','Reconnecting… Attempt ')+retryCount+' / 1',
   server:t('Сервер BLT Hub временно недоступен. Повтори синхронизацию.','BLT Hub is temporarily unavailable. Try syncing again.'),
   limited:t('Слишком много запросов. Подожди немного и повтори.','Too many requests. Wait a moment and try again.'),
   access:t('Сервер отклонил запрос. Попробуй войти снова.','The server rejected the request. Try signing in again.'),
   badReply:t('Ответ сервера получен не полностью. Повтори синхронизацию.','Incomplete server response. Try syncing again.'),
   unconfirmed:t('Игра пока не подтвердила выбор. Проверь рамку после синхронизации.','The game has not confirmed your choice. Sync to check your frame.'),
+  saved:'',readFailed:t('Не удалось загрузить данные с сайта. Вход сохранён.','Profile unavailable. You are still signed in.'),
   offline:t('Игра сейчас не на связи. Обновить данные можно, когда загружена кампания и включён BLT Hub.','Game offline. Sync is available when a campaign is running with BLT Hub enabled.'),
   ready:t('Кампания подключена. Нажми «Синхронизировать», чтобы загрузить героя.','Campaign connected. Click Sync to load your hero.'),
   done:t('Показаны данные последней синхронизации.','Showing the last synced data.'),
@@ -401,19 +406,19 @@ function display(render=true){
   old:t('На экране сохранённые данные другой кампании. Кнопка обновит активную.','Viewing another campaign. Sync updates the active campaign.'),
   success:t('Данные получены из игры.','Updated from the game.')
  };
- const notice=error||(busy?phase:state.status);
- const notes=[messages[notice]||messages.failed];
+ const notice=error||(busy?phase:reading&&!state.data?'loading':state.status);
+ const notes=[messages[notice]??messages.failed];
  if(state.data&&notice==='success'){
    notes[0]=t('Синхронизация завершена','Sync complete')+' · '+state.data.hero+' · '+state.profile+' · '+date(state.updated);
  }
- if(state.data&&!busy){
+ if(state.data&&!busy&&!['saved','archive'].includes(notice)){
    if(current&&!state.sameWorld)notes.push(messages.old);
    else if(!current||error||['missing','conflict','failed','timeout','stale','denied','changed'].includes(notice))notes.push(messages.archive);
  }
  const noticeBox=$('#notice');
- noticeBox.dataset.kind=busy?'busy':['success','applied','equipped'].includes(notice)?'ok':['ready','done'].includes(notice)?'info':'warning';
+ noticeBox.dataset.kind=busy?'busy':['success','applied','equipped'].includes(notice)?'ok':['ready','done','saved','archive','loading'].includes(notice)?'info':'warning';
  noticeBox.textContent=notes.filter(Boolean).join(' ');
- updateButton();if(render)view();
+ updateButton();if(render&&(state.data||!reading&&!readError))view();
 }
 function routeValue(key,value){
  const url=new URL(location);if(url.searchParams.get('page')!=='cabinet')return;
@@ -424,20 +429,42 @@ function initialTab(key,fallback){
  const v=new URL(location).searchParams.get(key);
  return /^[0-3]$/.test(v||'')?Number(v):fallback;
 }
+let readToken=0,reading=false,readError=false,requestedSlot='';
+async function readProfile(slot='',quiet=false){
+ if(!user||busy||quiet&&reading)return;
+ const token=++readToken,stamp=session;
+ requestedSlot=slot;reading=true;readError=false;
+ if(!quiet){
+  error='';
+  const saved=cachedPanel(slot);
+  if(saved&&(!state.data||state.profile!==saved.profile)){state=saved;link='unknown';display()}
+  else display(false);
+ }
+ try{
+  const next=await sync('read',slot,undefined,true,4500);
+  if(stamp!==session||token!==readToken||busy)return;
+  reading=false;
+  if(quiet&&next.updated===state.updated&&next.active===state.active&&next.online===state.online&&next.canPick===state.canPick&&next.status!=='pending'&&JSON.stringify(next.sharing)===JSON.stringify(state.sharing)){
+   received(next);display(false);return
+  }
+  load('read',slot,next,true);
+ }catch(e){
+  if(stamp!==session||token!==readToken)return;
+  reading=false;
+  if(e.message==='expired')return onExpiry();
+  if(!quiet||!state.data){
+   readError=true;error='readFailed';state.canPick=false;link='unknown';display()
+  }
+ }
+}
 export function refreshView(){
  if(!user||busy||document.hidden)return;
- const stamp=session;
- sync('read',state.profile||'',undefined,true).then(next=>{
-   if(stamp!==session||busy||!user)return;
-   if(next.updated===state.updated&&next.active===state.active&&next.online===state.online&&next.canPick===state.canPick&&next.status!=='pending'&&JSON.stringify(next.sharing)===JSON.stringify(state.sharing)){
-    received(next);display(false);return
-   }
-   load('read',state.profile||'',next,true);
- }).catch(e=>{if(stamp===session&&e.message==='expired')onExpiry()});
+ readProfile(state.profile||requestedSlot,!readError);
 }
 let onExpiry,channel;
 async function load(op,chosen='',initial,once=false){
  if(busy||!user)return;
+ ++readToken;reading=false;readError=false;
  const stamp=session;
  pickId=op==='pick'?chosen.id:null;
  const again=n=>{
@@ -445,7 +472,7 @@ async function load(op,chosen='',initial,once=false){
    phase='retry';retryCount=n;
    display(false);
  };
- busy=true;error='';phase=op==='read'?'loading':'sending';display();
+ busy=true;error='';phase=op==='read'?'loading':'sending';if(!initial)display();
  try{
    let result=initial??await sync(op,chosen,again,once);
    if(stamp!==session)return;
@@ -488,6 +515,8 @@ async function load(op,chosen='',initial,once=false){
    if(result.data&&result.data.version!==1){error='invalid';return}
    if(result.status==='done'&&!result.data){error='failed';return}
    state=result;
+   if(op==='read'&&phase!=='waiting'&&['offline','ready','done','changed'].includes(result.status))state.status='saved';
+   rememberPanel(state);
    if(result.profile)routeValue('slot',result.profile);
    if((op==='pick'||op==='sync')&&result.status==='ready')state.status='changed';
    if(op==='pick'&&result.status==='done')state.status=result.data?.styles?.chosen===chosen.id&&result.profile===chosen.slot&&result.sameWorld?'applied':'stale';
@@ -510,7 +539,8 @@ async function load(op,chosen='',initial,once=false){
  }finally{if(stamp===session){channel?.stop();channel=null;busy=false;pickId=null;display()}}
 }
 export function localize(value){lang=value;if(visitor)renderVisit();else display()}
-export function connect(account,expired,initial){
+export function connect(account,expired){
+ ++readToken;reading=false;readError=false;
  ++session;channel?.stop();channel=null;clearDraft();awardView=null;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
  user=account;onExpiry=expired;state={};busy=false;page=initialTab('tab',3);collection=initialTab('group',0);cooldown=0;error='';
  clearInterval(pulse);
@@ -519,19 +549,33 @@ export function connect(account,expired,initial){
  $('#content').replaceChildren();$('#notice').textContent='';$('#syncInfo').replaceChildren();
  if(!user)return;
  $('#refresh').onclick=()=>load('sync');
- $('#profileSlot').onchange=e=>load('read',e.target.value);
- load('read',new URL(location).searchParams.get('slot')||'',initial);
+ $('#profileSlot').onchange=e=>readProfile(e.target.value);
+ $('#retryRead').onclick=()=>readProfile(requestedSlot);
+ readProfile(new URL(location).searchParams.get('slot')||'');
 }
 // A browser coming back online may have missed the last acknowledgement.
 // Only read the result. Never replay a previous action on the user's behalf.
 window.addEventListener('online',()=>{
- if(user&&!busy&&['network','server','badReply','unconfirmed','timeout'].includes(error))load('read');
+ if(user&&!busy&&['network','server','badReply','unconfirmed','timeout','readFailed'].includes(error))readProfile(requestedSlot);
 });
-let visitor;
+let visitor,visitToken=0;
 export async function visit(login){
  const scope=new URLSearchParams(location.search).get('campaign');
- visitor={loading:true};renderVisit();
- try{visitor=await lookup(login+(/^[a-f0-9]{32}$/.test(scope)?'~'+scope:''))}catch{visitor={failed:true}}
+ const token=++visitToken,key=login+(/^[a-f0-9]{32}$/.test(scope)?'~'+scope:'');
+ if(!visitor?.hero){
+  let cached;
+  try{
+   const v=JSON.parse(sessionStorage.getItem('blthub.visit15'));
+   if(v?.key===key&&v.time>Date.now()-300000&&v.data?.hero)cached=v.data;
+  }catch{}
+  visitor=cached||{loading:true};renderVisit()
+ }
+ try{
+  const next=await lookup(key);
+  if(token!==visitToken||JSON.stringify(next)===JSON.stringify(visitor))return;
+  visitor=next;
+  try{sessionStorage.setItem('blthub.visit15',JSON.stringify({key,time:Date.now(),data:next}))}catch{}
+ }catch{if(token!==visitToken||visitor?.hero)return;visitor={failed:true}}
  renderVisit();
 }
 function renderVisit(){
@@ -571,10 +615,12 @@ function renderVisit(){
  ];
  const show=i=>{
    visitTab=i;
+   const url=new URL(location);if(i)url.searchParams.set('tab',String(i));else url.searchParams.delete('tab');
+   if(url.href!==location.href)history.replaceState(null,'',url);
    [...tabs.children].forEach((el,k)=>el.setAttribute('aria-pressed',String(i===k)));
    main.replaceChildren(...sections[i][1]());
  };
  sections.forEach(([label],i)=>tabs.append(button(label,()=>show(i))));
  section.append(banner,tabs,main);show(visitTab);
 }
-let visitTab=0;
+let visitTab=initialTab('tab',0);

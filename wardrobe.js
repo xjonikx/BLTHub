@@ -181,7 +181,16 @@ export function wardrobe(hero,account,lang,api){
  const key=JSON.stringify([account.login,api.slot,hero?.heroId]);
  const library=hero?.library||[],open=i=>!!library[i]?.done;
  const first=library.findIndex((e,i)=>i<26&&e.done);
- if(draft?.key!==key)draft={key,mode:0,code:hero?.look>=0?hero.look:Math.max(first,0),saved:hero?.look};
+ if(draft?.key!==key){
+  draft={key,mode:0,code:hero?.look>=0?hero.look:Math.max(first,0),saved:hero?.look};
+  try{
+   const v=JSON.parse(sessionStorage.getItem('blthub.draft15'));
+   if(v?.key===key&&v.saved===hero?.look&&Number.isInteger(v.code)&&v.code>=0&&v.code<=262143&&(v.code&31)<26&&((v.code>>7)&7)<5){
+    draft.code=v.code;
+    if([0,1,2].includes(v.mode))draft.mode=v.mode;
+   }
+  }catch{}
+ }
  else if(draft.saved!==hero?.look){
   if(draft.code===draft.saved||hero?.look===-1)draft.code=hero?.look>=0?hero.look:Math.max(first,0);
   draft.saved=hero?.look;
@@ -231,7 +240,7 @@ export function wardrobe(hero,account,lang,api){
   design.append(node('b'),node('em'));preview.prepend(design);
  }
  function mode(i){
-  draft.mode=i;repaint();
+  draft.mode=i;saveDraft();repaint();
   preview.classList.toggle('hudExample',i===2);
   caption.lastElementChild.textContent=i===0?hero?.title||hero?.role||'Twitch':i===1?hero?.cries?.find(c=>c.active)?.text||t('Вперёд!','Forward!'):t('Здоровье','Health')+' · 75%';
   [...modes.children].forEach((el,k)=>el.setAttribute('aria-pressed',String(i===k)));
@@ -303,7 +312,12 @@ export function wardrobe(hero,account,lang,api){
   tiles.forEach((b,i)=>b.hidden=group===5?!open(i):group!==0&&group!==(i<6?1:i<10?2:i<22?3:4));
   blank.hidden=tiles.some(b=>!b.hidden);
  }
+ function saveDraft(){
+  if(draft?.key===key&&hero)try{sessionStorage.setItem('blthub.draft15',JSON.stringify(draft))}catch{}
+ }
  function update(){
+  if(draft?.key!==key)return;
+  saveDraft();
   const s=decode(draft.code),blocked=parts(draft.code).filter(i=>!open(i));
   name.textContent=title(s.art);
   picks.forEach(({b,mask,value})=>b.setAttribute('aria-pressed',String((draft.code&mask)===value)));
@@ -318,7 +332,7 @@ export function wardrobe(hero,account,lang,api){
   publish.disabled=plain.disabled||!hero||!!blocked.length;
   feedback.textContent=!library.length?t('Синхронизируй героя, чтобы проверить достижения.','Sync your hero to check unlocks.'):
    blocked.length?t('Закрыто · ','Locked · ')+blocked.map(i=>title(i)+' — '+lock(i)).join(' • '):
-   !api.enabled&&!api.busy?t('Для применения синхронизируй активную кампанию.','Sync the active campaign to equip.'):'';
+   !api.enabled&&!api.busy?t('Черновик доступен в этой вкладке. Для передачи в игру и OBS нажми «Синхронизировать» во время кампании.','Draft saved in this tab. Sync during a campaign to enable in-game and OBS changes.'):'';
  }
  root.append(tools,gallery);filter();update();return [root];
 }

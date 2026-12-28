@@ -1,4 +1,4 @@
-import { CLIENT_ID, BASE, API_KEY } from './config.js?v=release14a';
+import { CLIENT_ID, BASE, API_KEY } from './config.js?v=release15a';
 
 const ROOT='https://xjonikx.github.io/BLTHub/';
 const OAUTH='https://id.twitch.tv/oauth2/';
@@ -26,11 +26,11 @@ function trace(text){
   const out=document.querySelector('#transport pre');
   if(out)out.textContent=events.join('\n');
 }
-async function request(url,options,timeout=16000){
+async function request(url,options,timeout=7000){
   const operation=new URL(url).pathname.split('/').pop();
   const started=performance.now();
   let res;
-  try{res=await fetch(url,{...options,signal:AbortSignal.timeout(timeout),cache:'no-store',
+  try{res=await fetch(url,{...options,signal:AbortSignal.timeout(timeout),cache:options.method==='POST'?'default':'no-store',
     credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
   }catch(e){
     trace(operation+' '+e.name+' '+Math.round(performance.now()-started)+' ms'+(navigator.onLine?'':' offline'));throw e;
@@ -49,7 +49,7 @@ function temporary(e){
     ||['server','badReply','limited'].includes(e.message);
 }
 async function recover(task,valid,notify){
-  const delays=[550,1200,2400,4800];
+  const delays=[350];
   for(let n=0;;n++){
     if(!valid())fail('cancelled');
     try{return await task()}catch(e){
@@ -61,8 +61,7 @@ async function recover(task,valid,notify){
   }
 }
 const SESSION='blthub.device.v2',LEGACY='blthub.tab.v1';
-let current,timer,initial,refreshing;
-export function takeInitial(){const data=initial;initial=undefined;return data}
+let current,timer,refreshing;
 function stored(){
  try{
   const v=JSON.parse(localStorage.getItem(SESSION));
@@ -82,7 +81,7 @@ function persist(s){
 }
 export function forget(){
  clearTimeout(timer);
- const prior=current;current=null;initial=undefined;
+ const prior=current;current=null;discardPrivate();clearHandoff();
  try{
   if(!prior?.device||stored()?.device===prior.device)localStorage.removeItem(SESSION);
   sessionStorage.removeItem(LEGACY);
@@ -139,34 +138,51 @@ async function ensure(s){
  if(!s||current!==s)fail('expired');
  if(s.until<=Date.now()+1500)await renew(s)
 }
-async function resume(expire){
+export function restore(expire){
  const s=stored();if(!s)return null;
  checkRoot();current=s;s.expire=expire;
- try{
-  await ensure(s);
-  const params=new URLSearchParams(location.search),full=params.get('page')==='cabinet';
-  const read=()=>rpc(s.ticket,full?'read':'check',full?params.get('slot')||'':'');
-  let panel=await recover(read,()=>current===s);
-  if(panel?.status==='expired'&&s.device){await renew(s);panel=await read()}
-  if(!panel?.status)fail('badReply');
-  if(['expired','closed'].includes(panel.status))fail('expired');
-  if(full)initial=panel;
-  schedule(s);return s.account;
- }catch(e){if(e.message==='expired')forget();throw e}
+ // The Hub identity is local. Only the API can authorize a private read or write.
+ schedule(s);
+ return s.account;
+}
+export function reconcile(){
+ const s=stored();
+ if(current&&s&&current.device===s.device&&current.account.login===s.account.login){
+  if(s.until>current.until){Object.assign(current,s);schedule(current)}
+  return;
+ }
+ if(!current&&!s)return;
+ clearTimeout(timer);current=null;discardPrivate();
+ window.dispatchEvent(new Event('hubaccountchange'));
 }
 window.addEventListener('storage',e=>{
- if(e.key!==SESSION&&e.key!==null)return;
- const s=stored();
- if(!s||s.device!==current?.device){location.reload();return}
- if(current&&s.until>current.until){Object.assign(current,s);schedule(current)}
+ if(e.key===SESSION||e.key===null)reconcile();
 });
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&current&&current.until<Date.now()+30000)schedule(current,1);
 });
-async function verify(token){
-  const check=await request(OAUTH+'validate',{headers:{Authorization:'OAuth '+token}});
-  if(!check.user_id||!check.login||check.client_id!==CLIENT_ID||!(check.expires_in>0)||check.scopes?.length)fail('invalid');
-  return check;
+const PRIVATE='blthub.panel15';
+export function discardPrivate(){
+ try{sessionStorage.removeItem(PRIVATE);sessionStorage.removeItem('blthub.draft15')}catch{}
+}
+export function cachedPanel(slot){
+ try{
+  const v=JSON.parse(sessionStorage.getItem(PRIVATE));
+  if(!current||!v||v.owner!==current.account.login||v.until<=Date.now()||current.until<=Date.now())return;
+  const snapshot=v.slots[slot||v.last];
+  if(snapshot?.data?.version===1)return {...snapshot,status:'archive',online:false,canPick:false,sameWorld:false};
+ }catch{}
+}
+export function rememberPanel(value){
+ if(!current||!value.profile||value.data?.version!==1||!value.updated||value.status==='pending')return;
+ try{
+  const old=JSON.parse(sessionStorage.getItem(PRIVATE));
+  const owner=current.account.login;
+  const slots=old?.owner===owner&&old.until>Date.now()?old.slots:{};
+  const {data,profile,profiles,updated,sharing,scope}=value;
+  slots[profile]={data,profile,profiles,updated,sharing,scope};
+  sessionStorage.setItem(PRIVATE,JSON.stringify({owner,last:profile,slots,until:Math.min(current.until,Date.now()+1800000)}));
+ }catch{}
 }
 function rpc(session,op,chosen='',timeout=7500){
   return request(BASE+'/rest/v1/rpc/hub_panel',{method:'POST',
@@ -199,41 +215,102 @@ export async function sync(op,chosen,notify,once=false,timeout=7500){
       data=await recover(()=>get('poll',''),valid,notify);
       if(data.status==='done'&&data.updated===chosen.revision)fail('unconfirmed');
     }
-  }else if(op==='poll'||once&&op==='read')data=await get(op,key);
+  }else if(op==='poll'||op==='read'||op==='players'||once)data=await get(op,key);
   else data=await recover(()=>get(op,key),valid,notify);
   if(!valid())fail('cancelled');
-  if(data.status==='expired'&&s.device){await renew(s);data=await get(op==='sync'?'sync':op==='read'?'read':'poll',typeof key==='string'?key:'')}
+  if(data.status==='expired'&&s.device){await renew(s);data=await get(['sync','read','players'].includes(op)?op:'poll',typeof key==='string'?key:'')}
   if(data.status==='expired'||data.status==='closed')fail('expired');
   return data;
 }
-export async function finish(expire){
-  const params=new URLSearchParams(location.hash.length>1?location.hash.slice(1):location.search);
-  if(!params.has('access_token')&&!params.has('error')&&!params.has('code'))return resume(expire);
-  history.replaceState(null,'',location.pathname);
-  checkRoot();
-  let pending;
-  try{
-    pending=JSON.parse(sessionStorage.getItem(PENDING));
-    sessionStorage.removeItem(PENDING);
-  }catch{fail('storage')}
-  if(!pending?.state||pending.state!==params.get('state')||!Number.isFinite(pending.time)||
-     Date.now()-pending.time>600000||Date.now()<pending.time)fail('invalid');
-  if(params.has('error'))fail(params.get('error')==='access_denied'?'cancelled':'invalid');
-  const token=params.get('access_token');
-  if(!token || params.get('token_type')?.toLowerCase()!=='bearer')fail('invalid');
-  const check=await verify(token);
-  const info=await request('https://api.twitch.tv/helix/users',{headers:{'Client-Id':CLIENT_ID,Authorization:'Bearer '+token}});
-  const user=info.data?.[0];
-  if(!user||user.id!==check.user_id||user.login!==check.login)fail('invalid');
-  const account={name:user.display_name||user.login,login:user.login,photo:user.profile_image_url};
+// Twitch returns the bearer in the fragment. During the exchange only, keep
+// a reload-safe envelope split between this history entry and this tab.
+// Neither storage area receives a plaintext Twitch token.
+const HANDOFF='blthub.oauth.resume15';
+const callbackParams=new URLSearchParams(location.hash.slice(1));
+const returning=callbackParams.has('access_token')||callbackParams.has('error')||!!history.state?.hubReturn;
+export function isCallback(){return returning}
+function pendingAuth(){
+ try{return JSON.parse(sessionStorage.getItem(PENDING))}catch{return null}
+}
+function returnRoute(pending){
+ return /^\?page=(cabinet|players)(&|$)/.test(pending?.route||'')?pending.route:'';
+}
+export function requestedSearch(){
+ return returning?returnRoute(pendingAuth()):location.search;
+}
+function clearHandoff(){
+ try{sessionStorage.removeItem(HANDOFF);sessionStorage.removeItem(PENDING)}catch{}
+}
+export function canRetryLogin(){
+ try{return !!history.state?.hubReturn&&JSON.parse(sessionStorage.getItem(HANDOFF))?.until>Date.now()}
+ catch{return false}
+}
+function endReturn(pending){
+ history.replaceState(null,'',location.pathname+returnRoute(pending));
+ clearHandoff()
+}
+async function callbackToken(pending){
+ if(!pending?.state||!Number.isFinite(pending.time)||Date.now()-pending.time>600000||Date.now()<pending.time)fail('invalid');
+ const aad=new TextEncoder().encode(pending.state);
+ if(history.state?.hubReturn){
+  const envelope=JSON.parse(sessionStorage.getItem(HANDOFF));
+  if(!envelope||Date.now()>envelope.until)fail('invalid');
+  const key=await crypto.subtle.importKey('raw',new Uint8Array(history.state.hubReturn),'AES-GCM',false,['decrypt']);
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(envelope.iv),additionalData:aad},key,new Uint8Array(envelope.body));
+  return new TextDecoder().decode(plain);
+ }
+ if(pending.state!==callbackParams.get('state'))fail('invalid');
+ if(callbackParams.has('error'))fail(callbackParams.get('error')==='access_denied'?'cancelled':'invalid');
+ const token=callbackParams.get('access_token');
+ if(!token||callbackParams.get('token_type')?.toLowerCase()!=='bearer')fail('invalid');
+ const raw=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt']);
+ const body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad},key,new TextEncoder().encode(token));
+ sessionStorage.setItem(HANDOFF,JSON.stringify({body:[...new Uint8Array(body)],iv:[...iv],until:Date.now()+90000}));
+ history.replaceState({hubReturn:[...raw]},'',location.pathname+returnRoute(pending));
+ callbackParams.delete('access_token');
+ return token;
+}
+export async function finish(expire,onPhoto){
+ if(!returning)return restore(expire);
+ checkRoot();
+ const pending=pendingAuth();
+ let leaving=false,keep=false;
+ const hide=()=>{leaving=true};
+ window.addEventListener('pagehide',hide,{once:true});
+ try{
+  const token=await callbackToken(pending);
+  // hub-login verifies client ID, user, scopes and lifetime against Twitch.
+  // The optional avatar must never block the login or the destination page.
   const data=await device('create',token);
-  if(data.uid!==user.id||data.login!==user.login)fail('invalid');
+  const account={name:data.login,login:data.login};
   const s={account,expire};
-  grant(s,data);current=s;schedule(s);
-  if(/^\?page=(cabinet|players)(&|$)/.test(pending.route||'')){
-   location.replace(ROOT+pending.route);return null;
-  }
+  discardPrivate();grant(s,data);current=s;schedule(s);
+  request('https://api.twitch.tv/helix/users',{headers:{'Client-Id':CLIENT_ID,Authorization:'Bearer '+token}},4500)
+   .then(info=>{
+    const u=info?.data?.[0];
+    if(current!==s||u?.id!==data.uid||u.login!==data.login||stored()?.device!==s.device)return;
+    account.name=u.display_name||data.login;account.photo=u.profile_image_url;
+    persist(s);onPhoto(account);
+   }).catch(()=>{});
   return account;
+ }catch(e){
+  if(temporary(e)&&canRetryLogin()){
+   keep=true;
+   const state=pending.state;
+   const until=JSON.parse(sessionStorage.getItem(HANDOFF)).until;
+   setTimeout(()=>{
+    if(history.state?.hubReturn&&pendingAuth()?.state===state)endReturn(pending)
+   },Math.max(0,until-Date.now()));
+  }
+  throw e;
+ }finally{
+  window.removeEventListener('pagehide',hide);
+  callbackParams.delete('access_token');
+  // A cancelled fetch can reject after pagehide. Do not erase the next
+  // document's pending exchange when the viewer refreshes this tab.
+  if(!leaving&&!keep)endReturn(pending);
+ }
 }
 export async function logout(){
  const s=current;forget();if(!s)return;
@@ -247,7 +324,8 @@ export async function design(action,slot,revision,choice){
  const data=await request(BASE+'/rest/v1/rpc/hub_design',{method:'POST',
   headers:{apikey:API_KEY,'Content-Type':'application/json'},
   body:JSON.stringify({ticket:s.ticket,slot_name:slot??null,revision:revision??null,choice,action})},7500);
- if(!current||current!==s||data?.status==='expired')fail('expired');
+ if(current!==s)fail('cancelled');
+ if(data?.status==='expired'){s.expire();fail('expired')}
  return data;
 }
 export function lookup(nickname){
@@ -295,12 +373,14 @@ export function watch(id){
  }};
 }
 export function followChanges(fn){
- let timer,joined=false,dirty=false;
+ let timer,joined=false,dirty=false,stop;
  const refresh=()=>{
   if(document.hidden){dirty=true;return}
   dirty=false;clearTimeout(timer);timer=setTimeout(fn,450)
  };
- const stop=subscribe('realtime:blt-public14',x=>{if(x==='refresh')refresh()},()=>{if(joined)refresh();joined=true});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(dirty||joined))refresh()});
- window.addEventListener('pagehide',stop,{once:true});
+ function start(){stop=subscribe('realtime:blt-public14',x=>{if(x==='refresh')refresh()},()=>{if(joined)refresh();joined=true})}
+ start();
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&dirty)refresh()});
+ window.addEventListener('pagehide',()=>{clearTimeout(timer);stop()});
+ window.addEventListener('pageshow',e=>{if(e.persisted)start()});
 }
