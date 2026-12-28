@@ -1,5 +1,5 @@
-import {connect,localize,visit,refreshView} from './panel.js?v=release15a';
-import * as auth from './auth.js?v=release15a';
+import {connect,localize,visit,refreshView} from './panel.js?v=release15b';
+import * as auth from './auth.js?v=release15b';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
 const words = {
@@ -51,7 +51,7 @@ function setting(key,value) {
   } catch { return null; }
 }
 let lang = setting('lang') || (navigator.language.startsWith('ru')?'ru':'en');
-import {directory,population,invalidate} from './directory.js?v=release15a';
+import {directory,population,invalidate} from './directory.js?v=release15b';
 const tab=new URLSearchParams(auth.requestedSearch()).get('page');
 const browse=['guide','classes','leaders'].includes(tab);
 let account, message = '';
@@ -189,6 +189,6 @@ if(cabinet||route||tab==='leaders'||players||!browse)auth.followChanges(()=>{
  else if(route)visit(route[1]);
  else if(tab==='leaders'||players&&account){
   if(players&&document.activeElement?.matches('input'))return;
-  invalidate();directory(tab,lang,words[lang][tab],expire)
- }else if(!restricted)population()
+  invalidate();directory(tab,lang,words[lang][tab],expire,true)
+ }else if(!restricted)population(true)
 });

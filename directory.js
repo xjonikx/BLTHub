@@ -1,6 +1,6 @@
-import {sync} from './auth.js?v=release15a';
-import {soon} from './guide.js?v=release15a';
-import {BASE,API_KEY} from './config.js?v=release15a';
+import {sync} from './auth.js?v=release15b';
+import {soon} from './guide.js?v=release15b';
+import {BASE,API_KEY} from './config.js?v=release15b';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){
  const n=document.createElement(tag);n.className=cls;if(text!=null)n.textContent=text;return n;
@@ -17,25 +17,37 @@ function save(name,data){
 }
 let pending;
 export function invalidate(){pending=null}
-function rankings(){
- if(!pending)pending=fetch(BASE+'/rest/v1/rpc/hub_board',{
-  headers:{apikey:API_KEY,'Content-Type':'application/json'},method:'POST',body:'{}',
-  credentials:'omit',signal:AbortSignal.timeout(4500)
- }).then(r=>{if(!r.ok)throw Error();return r.json()}).catch(e=>{pending=null;throw e});
+function rankings(fresh=false){
+ // hub_board includes the current slot and population. Reuse its first response
+ // on navigation, but always honour a later Realtime invalidation.
+ if(!pending){
+  let previous;
+  try{previous=JSON.parse(localStorage.getItem('blthub.public15.board'))}catch{}
+  if(!fresh&&previous?.time>Date.now()-20000&&previous.data?.boards)return Promise.resolve(previous.data);
+  const call=fetch(BASE+'/rest/v1/rpc/hub_board',{
+   headers:{apikey:API_KEY,'Content-Type':'application/json'},method:'POST',body:'{}',
+   credentials:'omit',signal:AbortSignal.timeout(4500)
+  }).then(async r=>{
+   if(!r.ok)throw Error();
+   const data=await r.json();
+   if(!data?.boards||!Number.isFinite(data.count))throw Error();
+   if(pending===call)save('board',data);
+   return data
+  }).finally(()=>{if(pending===call)pending=null});
+  pending=call;
+ }
  return pending;
 }
-export async function population(){
- const box=$('.population'),previous=cached('population');
- box.querySelector('b').textContent=previous?Number(previous.count??previous).toLocaleString(document.documentElement.lang):'…';
- box.hidden=false;
- try{
-  const res=await fetch(BASE+'/rest/v1/rpc/hub_population',{headers:{apikey:API_KEY,'Content-Type':'application/json'},method:'POST',credentials:'omit',body:'{}',signal:AbortSignal.timeout(4500)});
-  if(!res.ok)throw Error();
-  const info=await res.json();save("population",info);
-  if(info.slot)$('#perks').href='perks.html?lang='+document.documentElement.lang+'&mod='+encodeURIComponent(info.slot.toLowerCase());
-  box.querySelector('b').textContent=Number(info.count??info).toLocaleString(document.documentElement.lang);box.hidden=false;
- }
- catch{if(previous)return;box.querySelector('b').textContent='—';box.hidden=false}
+export async function population(fresh=false){
+ const box=$('.population'),previous=cached('board');
+ const show=info=>{
+  if(info?.slot)$('#perks').href='perks.html?lang='+document.documentElement.lang+'&mod='+encodeURIComponent(info.slot.toLowerCase());
+  box.querySelector('b').textContent=info?Number(info.count).toLocaleString(document.documentElement.lang):'…';
+  box.hidden=false
+ };
+ show(previous);
+ try{show(await rankings(fresh))}
+ catch{if(!previous)box.querySelector('b').textContent='—'}
 }
 const boards={
  gold:['Самые богатые игроки','Richest players'],
@@ -121,7 +133,7 @@ function roster(body,token,t,expire){
  input.oninput=()=>{clearTimeout(timer);request++;page=0;pager.hidden=true;timer=setTimeout(load,300)};
  load();
 }
-export async function directory(tab,lang,title,expire){
+export async function directory(tab,lang,title,expire,fresh=false){
  const token=++run,host=$('#visitor'),t=(a,b)=>lang==='ru'?a:b;
  document.title=title+' · BLT Hub';host.hidden=false;
  const page=el('div','pageBody libraryPage'),head=el('div','lookHead'),body=el('div','book');
@@ -134,13 +146,12 @@ export async function directory(tab,lang,title,expire){
  const previous=cached('board');
  if(previous?.boards)body.replaceChildren(ladder(previous,lang,t));
  try{
-  const data=await rankings();if(token!==run)return;
-  save('board',data);
+  const data=await rankings(fresh);if(token!==run)return;
   head.append(el('small','',[data.slot,'TOP 10'].filter(Boolean).join(' · ')));
   if(JSON.stringify(previous)!==JSON.stringify(data))body.replaceChildren(ladder(data,lang,t));
  }catch{
   if(previous?.boards){head.append(el('small','',t('Сохранённые данные','Cached data')));return}
   const retry=el('button','choose',t('Повторить загрузку','Retry'));
-  retry.onclick=()=>directory(tab,lang,title,expire);body.replaceChildren(retry);
+  retry.onclick=()=>directory(tab,lang,title,expire,true);body.replaceChildren(retry);
  }
 }
