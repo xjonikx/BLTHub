@@ -1,9 +1,9 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release13b';
-import {sync,design,lookup,watch} from './auth.js?v=release13b';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release14a';
+import {sync,design,lookup,watch} from './auth.js?v=release14a';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
-let pulse,collection=0,phase='',waitStart=0;
+let pulse,collection=0,phase='';
 let retryCount=0,seenTimer,link='unknown',pickId=null,lastPick=null;
 function received(reply){
   if(reply.online==null)return;
@@ -305,7 +305,7 @@ function collections(d){
    }
  })];
  function choose(i){
-   collection=i;
+   collection=i;routeValue('group',i);
    Array.from(menu.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
    body.replaceChildren(...sections[i](d));
    if(i===0){
@@ -340,7 +340,7 @@ function view(){
  const body=node('div','pageBody');
  const sections=[character,hero=>hero?describe(hero):empty(t('Статистика пока не загружена.','No statistics loaded yet.')),hero=>hero?awards(hero):empty(t('Достижения пока не загружены.','No achievements loaded yet.')),collections];
  const go=i=>{
-   page=i;
+   page=i;routeValue('tab',i);
    Array.from(tabs.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===page)));
    body.replaceChildren(...sections[page](d));
  };
@@ -403,13 +403,9 @@ function display(render=true){
  };
  const notice=error||(busy?phase:state.status);
  const notes=[messages[notice]||messages.failed];
- if(recheck&&!busy){
-   notes[0]=t('Ответ задержался. Через 12 секунд кабинет сам проверит, обновились ли данные.','The response was delayed. Your profile will check for updates in 12 seconds.');
- }
  if(state.data&&notice==='success'){
    notes[0]=t('Синхронизация завершена','Sync complete')+' · '+state.data.hero+' · '+state.profile+' · '+date(state.updated);
  }
- if(notice==='waiting')notes[0]+=' '+Math.floor((Date.now()-waitStart)/1000)+t(' с','s');
  if(state.data&&!busy){
    if(current&&!state.sameWorld)notes.push(messages.old);
    else if(!current||error||['missing','conflict','failed','timeout','stale','denied','changed'].includes(notice))notes.push(messages.archive);
@@ -417,12 +413,30 @@ function display(render=true){
  const noticeBox=$('#notice');
  noticeBox.dataset.kind=busy?'busy':['success','applied','equipped'].includes(notice)?'ok':['ready','done'].includes(notice)?'info':'warning';
  noticeBox.textContent=notes.filter(Boolean).join(' ');
-
  updateButton();if(render)view();
 }
-let onExpiry,recheck,channel;
+function routeValue(key,value){
+ const url=new URL(location);if(url.searchParams.get('page')!=='cabinet')return;
+ if(value!=null)url.searchParams.set(key,String(value));else url.searchParams.delete(key);
+ if(url.href!==location.href)history.replaceState(null,'',url);
+}
+function initialTab(key,fallback){
+ const v=new URL(location).searchParams.get(key);
+ return /^[0-3]$/.test(v||'')?Number(v):fallback;
+}
+export function refreshView(){
+ if(!user||busy||document.hidden)return;
+ const stamp=session;
+ sync('read',state.profile||'',undefined,true).then(next=>{
+   if(stamp!==session||busy||!user)return;
+   if(next.updated===state.updated&&next.active===state.active&&next.online===state.online&&next.canPick===state.canPick&&next.status!=='pending'&&JSON.stringify(next.sharing)===JSON.stringify(state.sharing)){
+    received(next);display(false);return
+   }
+   load('read',state.profile||'',next,true);
+ }).catch(e=>{if(stamp===session&&e.message==='expired')onExpiry()});
+}
+let onExpiry,channel;
 async function load(op,chosen='',initial,once=false){
- clearTimeout(recheck);recheck=null;
  if(busy||!user)return;
  const stamp=session;
  pickId=op==='pick'?chosen.id:null;
@@ -441,15 +455,18 @@ async function load(op,chosen='',initial,once=false){
    if(result.status==='pending'){
      if(result.active)state.active=result.active;
      if(op==='read'&&result.data?.version===1)state=result;
-     channel=watch(result.signal);phase='waiting';waitStart=deadline-55000;
+     channel=watch(result.signal);phase='waiting';
      display();
    }
-   for(let n=0;result.status==='pending'&&n<19;n++){
+   const requestId=result.signal;
+   while(result.status==='pending'){
      const remaining=Math.max(0,deadline-Date.now());
-     const delay=Math.min(remaining,n<4?1800:3500);
-     if(channel)await channel.wait(delay,remaining);else await new Promise(resolve=>setTimeout(resolve,delay));
+     if(!remaining||!channel||!await channel.wait(remaining))break;
      if(stamp!==session)return;
-     result=await sync('poll','',again);
+     const budget=deadline-Date.now();
+     if(budget<=0)break;
+     result=await sync('poll',requestId,again,true,Math.min(7500,budget));
+     if(result.status==='pending'&&result.signal!==requestId){error='unconfirmed';return}
      if(stamp!==session)return;
      received(result);
      phase='waiting';
@@ -467,9 +484,11 @@ async function load(op,chosen='',initial,once=false){
     else error=['stale','denied'].includes(result.status)?result.status:'failed';
     return;
   }
+   if(result.status==='stale'&&!result.profiles){error='unconfirmed';return}
    if(result.data&&result.data.version!==1){error='invalid';return}
    if(result.status==='done'&&!result.data){error='failed';return}
    state=result;
+   if(result.profile)routeValue('slot',result.profile);
    if((op==='pick'||op==='sync')&&result.status==='ready')state.status='changed';
    if(op==='pick'&&result.status==='done')state.status=result.data?.styles?.chosen===chosen.id&&result.profile===chosen.slot&&result.sameWorld?'applied':'stale';
    if(op==='equip'&&result.status==='done')state.status=result.data?.look===chosen.id&&result.profile===chosen.slot&&result.sameWorld?'equipped':'stale';
@@ -487,23 +506,13 @@ async function load(op,chosen='',initial,once=false){
      error=['badReply','server','limited','unconfirmed','invalid','access'].includes(e.message)?e.message:'network';
      state.canPick=false;
      link='unknown';
-     // The game can finish even if the last response never reaches this tab.
-     // One delayed read, cancelled by a new action or a change of account.
-     if(!once&&navigator.onLine&&['network','server','badReply','unconfirmed'].includes(error)){
-       recheck=setTimeout(()=>{
-         recheck=null;
-         if(session!==stamp||busy)return;
-         if(navigator.onLine)load('read',op==='read'?chosen:'',undefined,true);
-         else display(false);
-       },12000);
-     }
    }
  }finally{if(stamp===session){channel?.stop();channel=null;busy=false;pickId=null;display()}}
 }
 export function localize(value){lang=value;if(visitor)renderVisit();else display()}
 export function connect(account,expired,initial){
- ++session;channel?.stop();channel=null;clearDraft();awardView=null;clearTimeout(recheck);recheck=null;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
- user=account;onExpiry=expired;state={};busy=false;page=3;collection=0;cooldown=0;error='';
+ ++session;channel?.stop();channel=null;clearDraft();awardView=null;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
+ user=account;onExpiry=expired;state={};busy=false;page=initialTab('tab',3);collection=initialTab('group',0);cooldown=0;error='';
  clearInterval(pulse);
  document.body.classList.toggle('signed',!!user);
  root.hidden=!user;
@@ -511,15 +520,13 @@ export function connect(account,expired,initial){
  if(!user)return;
  $('#refresh').onclick=()=>load('sync');
  $('#profileSlot').onchange=e=>load('read',e.target.value);
- load('read','',initial);
+ load('read',new URL(location).searchParams.get('slot')||'',initial);
 }
-
 // A browser coming back online may have missed the last acknowledgement.
 // Only read the result. Never replay a previous action on the user's behalf.
 window.addEventListener('online',()=>{
  if(user&&!busy&&['network','server','badReply','unconfirmed','timeout'].includes(error))load('read');
 });
-
 let visitor;
 export async function visit(login){
  const scope=new URLSearchParams(location.search).get('campaign');

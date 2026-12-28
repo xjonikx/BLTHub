@@ -1,11 +1,12 @@
-import {sync} from './auth.js?v=release13b';
-import {soon} from './guide.js?v=release13b';
-import {BASE,API_KEY} from './config.js?v=release13b';
+import {sync} from './auth.js?v=release14a';
+import {soon} from './guide.js?v=release14a';
+import {BASE,API_KEY} from './config.js?v=release14a';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){
  const n=document.createElement(tag);n.className=cls;if(text!=null)n.textContent=text;return n;
 }
 let pending;
+export function invalidate(){pending=null}
 function rankings(){
  if(!pending)pending=fetch(BASE+'/rest/v1/rpc/hub_board',{
   headers:{apikey:API_KEY,'Content-Type':'application/json'},method:'POST',body:'{}',

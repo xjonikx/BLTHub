@@ -1,9 +1,9 @@
-import {connect,localize,visit} from './panel.js?v=release13b';
-import * as auth from './auth.js?v=release13b';
+import {connect,localize,visit,refreshView} from './panel.js?v=release14a';
+import * as auth from './auth.js?v=release14a';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
 const words = {
-  ru:{share:'Поделиться профилем',copied:'Ссылка скопирована',diagnostics:'Диагностика связи',guide:'Гайды',classes:'Классы',perks:'Калькулятор перков',leaders:'Лидерборды',population:'Зарегистрировано игроков',
+  ru:{share:'Поделиться профилем',copied:'Ссылка скопирована',diagnostics:'Диагностика связи',guide:'Гайды',classes:'Классы',perks:'Калькулятор перков',leaders:'Лидерборды',population:'Героев в кампании',
     title:'BLT Hub · Mount & Blade II: Bannerlord', about:'О проекте', privacy:'Конфиденциальность',
     language:'Язык', motto:'Твой путь. Твоя история.', login:'Войти через Twitch',
     connected:'Вы вошли через Twitch', logout:'Выйти', players:'Игроки',cabinet:'Кабинет',enter:'В кабинет',
@@ -14,7 +14,7 @@ const words = {
     privacyBody:[
       'После синхронизации игры профиль открыт по нику Twitch. На сайте видны имя героя, класс, уровень, титул, игровая статистика, достижения и коллекция. В рейтинге богатства виден текущий запас золота. Счётчик учитывает героев текущей кампании. В закрытой истории могут храниться ID, даты и суммы платежей, ник и связь с героем. В топ-10 DonationAlerts видна общая сумма неанонимных донатов в рублях за кампанию. BLT сопоставляет имя отправителя с ником владельца героя. Отдельные платежи и сообщения не показываются.',
       'Для входа BLT Hub получает твой идентификатор, имя и аватар Twitch. Доступ к чату, личным сообщениям и почте не требуется.',
-      'Для проверки входа токен Twitch передаётся серверу BLT Hub. По кнопке синхронизации сохраняются последние данные героя для твоего Twitch ID в каждом профиле. Они доступны и после выхода из игры. При выборе рамки игра проверяет доступ и сохраняет твой выбор. Вкладка хранит временный ключ BLT Hub до выхода или окончания сеанса. Обновление страницы сохраняет вход.'
+      'Для проверки входа токен Twitch передаётся серверу BLT Hub. По кнопке синхронизации сохраняются последние данные героя для твоего Twitch ID в каждом профиле. Они доступны и после выхода из игры. При выборе рамки игра проверяет доступ и сохраняет твой выбор. Браузер хранит ключи сессии Hub для всех вкладок до выхода или истечения срока. Токен Twitch хранится на сервере в защищённом хранилище для продления входа до 30 дней или истечения доступа Twitch.'
     ],
     retry:'Повторить',busy:'Вход…',invalid:'Не удалось подтвердить вход. Начни заново в этой вкладке.',
     cancelled:'Вход отменён.',storage:'Разреши сайту использовать хранилище вкладки для входа.',
@@ -23,7 +23,7 @@ const words = {
     unconfigured:'Вход через Twitch пока недоступен.',
     revoke:'Выход выполнен на устройстве. Twitch не подтвердил отзыв токена.'
   },
-  en:{share:'Share profile',copied:'Link copied',diagnostics:'Connection diagnostics',guide:'Guides',classes:'Classes',perks:'Perk calculator',leaders:'Leaderboards',population:'Registered players',
+  en:{share:'Share profile',copied:'Link copied',diagnostics:'Connection diagnostics',guide:'Guides',classes:'Classes',perks:'Perk calculator',leaders:'Leaderboards',population:'Campaign heroes',
     title:'BLT Hub · Mount & Blade II: Bannerlord',about:'About',privacy:'Privacy',language:'Language',
     motto:'Your path. Your story.', login:'Sign in with Twitch',connected:'Signed in with Twitch',
     logout:'Sign out',players:'Players',cabinet:'Dashboard',enter:'My dashboard',close:'Close',
@@ -33,7 +33,7 @@ const words = {
     privacyBody:[
       'After game sync your hero name, title, class, level, stats, achievements and collection are public under your Twitch login. The wealth leaderboard shows current gold balances. The counter covers current campaign characters. Private records may include payment IDs, dates, amounts, logins and hero links. The DonationAlerts top 10 shows each ranked player’s total non-anonymous RUB donations in this campaign. BLT matches the donor name to the hero owner’s login. Individual transactions and messages stay private.',
       'BLT Hub uses your Twitch ID, display name and avatar. It does not request access to chat, whispers or email.',
-      'BLT Hub verifies your Twitch token on the server. Sync saves the latest hero data for your Twitch ID in each profile, even when the game closes. The game verifies and saves your frame choice. A temporary BLT Hub key in this tab keeps you signed in across reloads until you sign out or the session expires.'
+      'BLT Hub verifies your Twitch token on the server. Sync saves the latest hero data for your Twitch ID in each profile, even when the game closes. The game verifies and saves your frame choice. Hub session keys are shared across tabs until logout or expiry. The server stores the Twitch token in a vault for renewal for up to 30 days or until Twitch access expires.'
     ],
     retry:'Retry',busy:'Signing in…', invalid:'Sign-in could not be verified. Start again in this tab.',
     cancelled:'Sign-in cancelled.',storage:'Allow session storage in your browser to sign in.',
@@ -51,7 +51,7 @@ function setting(key,value) {
   } catch { return null; }
 }
 let lang = setting('lang') || (navigator.language.startsWith('ru')?'ru':'en');
-import {directory,population} from './directory.js?v=release13b';
+import {directory,population,invalidate} from './directory.js?v=release14a';
 const tab=new URLSearchParams(location.search).get('page');
 const browse=['guide','classes','leaders'].includes(tab);
 let account, message = '';
@@ -67,6 +67,7 @@ function translate(value) {
   each('[data-text]',n=>n.textContent=words[lang][n.dataset.text]);
   each('[data-label]',n=>n.setAttribute('aria-label',words[lang][n.dataset.label]));
   each('[data-lang]',n=>n.setAttribute('aria-pressed',String(n.dataset.lang===lang)));
+  $('#perks').title=lang==='ru'?'Откроется в новой вкладке':'Opens in a new tab';
   $('#perks').href='perks.html?lang='+lang;
   status(message);localize(lang);
   if(browse || (tab==='players' && account))directory(tab,lang,words[lang][tab],expire);
@@ -93,7 +94,7 @@ function navigation(active){
 }
 function expire(){
  auth.forget();
- if(restricted){location.replace('/BLTHub/?expired=1');return}
+ if(cabinet)connect(null);if(players){$('#visitor').replaceChildren();document.body.classList.remove('signed','browsing')}
  profile(null);status('expired');
 }
 function label(key){
@@ -155,7 +156,7 @@ if(browse||route){
  if(auth.saved()||location.hash||restricted)label('busy');
  try{
   const user=await auth.finish(expire);
-  if(!user&&restricted)location.replace('/BLTHub/?expired=1');
+  if(!user&&restricted){profile(null);status('expired')}
   else{
    profile(user);
    if(players){
@@ -167,7 +168,16 @@ if(browse||route){
  }catch(e){
   if(auth.saved()){
    error(e);label('retry');login.onclick=()=>location.reload();
-  }else if(restricted)location.replace('/BLTHub/?expired=1');
+  }else if(restricted){profile(null);error(e)}
   else error(e)
  }
 }
+
+if(cabinet||route||tab==='leaders'||players||!browse)auth.followChanges(()=>{
+ if(cabinet){if(account)refreshView()}
+ else if(route)visit(route[1]);
+ else if(tab==='leaders'||players&&account){
+  if(players&&document.activeElement?.matches('input'))return;
+  invalidate();directory(tab,lang,words[lang][tab],expire)
+ }else if(!restricted)population()
+});

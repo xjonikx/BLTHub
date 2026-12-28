@@ -1,0 +1,25 @@
+
+.hudExample .blt-design,.hudExample .blt-design i,.hudExample .blt-design b,.hudExample .blt-design em{position:absolute;inset:0;pointer-events:none;background-size:100% 100%}
+.hudExample .blt-design{overflow:hidden}
+.hudExample .blt-design:after{pointer-events:none}
+.hudExample .sampleName{position:relative;z-index:2}
+.blt-design.glow em{box-shadow:inset 0 0 .6em #ffd278}
+.blt-design.gleam b{background:linear-gradient(110deg,transparent 30%,#fff4,transparent 65%);animation:bltglint 3s infinite}
+.blt-design.sparks:after{content:'';position:absolute;inset:0;background:radial-gradient(#ffe49b 1px,transparent 2px) 0 0/19px 23px;animation:bltsparks 2s infinite}
+.blt-design.pulse:before{content:'';position:absolute;inset:0;z-index:1;animation:bltpulse 1.4s infinite}
+.blt-design.arrive{animation:bltentry .35s ease-out}
+@keyframes bltentry{from{transform:translateY(-25%);opacity:0}}
+@keyframes bltglint{0%,30%{transform:translateX(-100%)}90%,100%{transform:translateX(100%)}}
+@keyframes bltsparks{0%,100%{opacity:0}50%{opacity:.75}100%{transform:translateY(-30%)}}
+@keyframes bltpulse{50%{box-shadow:inset 0 0 .65em #ff493a}}
+
+
+@keyframes bltHover14{0%,100%{translate:0 0}50%{translate:0 -2%}}
+@keyframes bltBeat14{0%,30%,70%,100%{scale:1}50%{scale:1.024}}
+@media(prefers-reduced-motion:no-preference){
+ .blt-design.floatHud i{animation:bltHover14 2.33s ease-in-out infinite}
+ .blt-design.beatHud i{animation:bltBeat14 .98s ease-in-out infinite}
+ .blt-design.floatHud.beatHud i{animation:bltHover14 2.33s ease-in-out infinite,bltBeat14 .98s ease-in-out infinite}
+}
+@media(prefers-reduced-motion:reduce){.blt-design,.blt-design *,.blt-design:after,.blt-design:before{animation:none!important}}
+a[target="_blank"]::after{content:"↗";display:inline-block;margin-inline-start:.32em;font:600 .94em/1 "Segoe UI Symbol",sans-serif;vertical-align:.08em;color:currentColor}

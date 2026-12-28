@@ -181,7 +181,11 @@ export function wardrobe(hero,account,lang,api){
  const key=JSON.stringify([account.login,api.slot,hero?.heroId]);
  const library=hero?.library||[],open=i=>!!library[i]?.done;
  const first=library.findIndex((e,i)=>i<26&&e.done);
- if(draft?.key!==key)draft={key,code:hero?.look>=0?hero.look:Math.max(first,0)};
+ if(draft?.key!==key)draft={key,mode:0,code:hero?.look>=0?hero.look:Math.max(first,0),saved:hero?.look};
+ else if(draft.saved!==hero?.look){
+  if(draft.code===draft.saved||hero?.look===-1)draft.code=hero?.look>=0?hero.look:Math.max(first,0);
+  draft.saved=hero?.look;
+ }
  const title=i=>describeItem(i,lang);
  function lock(i){
   if(open(i))return '';
@@ -200,7 +204,7 @@ export function wardrobe(hero,account,lang,api){
  head.append(name,btn(t('Мой набор','My design'),()=>{draft.code=hero?.look>=0?hero.look:Math.max(first,0);update()},'original'));
  const feedback=node('div','lookStatus');feedback.setAttribute('role','status');
  const actions=node('div','lookActions');
- const apply=btn(t('Применить в игре','Apply in game'),()=>api.equip(draft.code),'choose applyLook');
+ const apply=btn(t('Применить в игре и OBS','Apply in game and OBS'),()=>api.equip(draft.code),'choose applyLook');
  actions.append(apply);
  if(hero?.look>=0){
   const reset=btn(t('Снять набор','Unequip'),()=>api.equip(-1),'original');
@@ -210,13 +214,30 @@ export function wardrobe(hero,account,lang,api){
  const modes=node('div','hudModes');
  const health=node('div','hudHealth');
  const samples=[t('Карточка','Card'),t('Кричалка','Battle cry'),t('HUD в OBS','OBS HUD')];
+ function repaint(){
+  const s=decode(draft.code);
+  preview.querySelector('.blt-design')?.remove();
+  paint(preview,draft.mode===2?null:s);
+  if(draft.mode!==2)return;
+  const design=node('div','blt-design');
+  for(const [name,on] of Object.entries({floatHud:s.floatHud,beatHud:s.beatHud,gleam:s.shine,sparks:s.sparks,pulse:s.pulse,arrive:s.enter,glow:s.glow})){
+    if(on)design.classList.add(name)
+  }
+  for(const id of parts(draft.code).filter(x=>x<33||x>=38&&x<=41)){
+   const layer=node('i');
+   layer.style.backgroundImage='url("assets/blt-art/'+id+(id<26?'.jpg':'.png')+'")';
+   design.append(layer)
+  }
+  design.append(node('b'),node('em'));preview.prepend(design);
+ }
  function mode(i){
+  draft.mode=i;repaint();
   preview.classList.toggle('hudExample',i===2);
   caption.lastElementChild.textContent=i===0?hero?.title||hero?.role||'Twitch':i===1?hero?.cries?.find(c=>c.active)?.text||t('Вперёд!','Forward!'):t('Здоровье','Health')+' · 75%';
   [...modes.children].forEach((el,k)=>el.setAttribute('aria-pressed',String(i===k)));
  }
  samples.forEach((v,i)=>modes.append(btn(v,()=>mode(i),'original')));
- preview.append(health);mode(0);
+ preview.append(health);mode(draft.mode);
  demo.append(head,modes,preview,actions,feedback);
  tools.append(node('p','lookHelp',t('Личный HUD действует на карточке в OBS, кричалках, сериях убийств и достижениях. Шапка профиля сохраняется отдельно.','Your HUD appears in OBS, battle cries, streaks and achievements. Save your profile banner separately.')),demo);
  const picks=[];
@@ -244,7 +265,7 @@ export function wardrobe(hero,account,lang,api){
  sharing.append(node('h4','',t('Публичный профиль','Public profile')+' · @'+account.login));
  if(hero||existing){
   const link=node('a','',t('Открыть профиль','View profile')+' · '+(existing?.slot||api.slot));
-  link.href='/BLTHub/@'+encodeURIComponent(account.login);link.target='_blank';link.rel='noopener';
+  link.href='/BLTHub/@'+encodeURIComponent(account.login);link.target='_blank';link.rel='noopener';link.title=t('Откроется в новой вкладке','Opens in a new tab');
   sharing.append(link);
   if(existing?.here&&existing.banner>=0)sharing.append(btn(t('Загрузить шапку','Load banner'),()=>{draft.code=existing.banner;update()},'original'));
  }
@@ -286,13 +307,13 @@ export function wardrobe(hero,account,lang,api){
   const s=decode(draft.code),blocked=parts(draft.code).filter(i=>!open(i));
   name.textContent=title(s.art);
   picks.forEach(({b,mask,value})=>b.setAttribute('aria-pressed',String((draft.code&mask)===value)));
-  paint(preview,s);
+  repaint();
   if(s.enter&&preview.dataset.code!==String(draft.code)&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
    preview.animate([{opacity:0,transform:'translateY(-25px)'},{opacity:1,transform:'none'}],{duration:320,easing:'ease-out'});
   preview.dataset.code=draft.code;
   const same=hero?.look===draft.code;
   apply.disabled=!api.enabled||!!blocked.length||same||sending;
-  apply.textContent=same?t('Выбрано в игре','Equipped'):t('Применить в игре','Apply in game');
+  apply.textContent=same?t('Сохранено в игре · HUD для OBS','Saved in game · OBS HUD'):t('Применить в игре и OBS','Apply in game and OBS');
   plain.disabled=sending||api.busy;
   publish.disabled=plain.disabled||!hero||!!blocked.length;
   feedback.textContent=!library.length?t('Синхронизируй героя, чтобы проверить достижения.','Sync your hero to check unlocks.'):
