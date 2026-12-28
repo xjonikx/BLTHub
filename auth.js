@@ -1,4 +1,4 @@
-import { CLIENT_ID, BASE, API_KEY } from './config.js?v=release18a';
+import { CLIENT_ID, BASE, API_KEY } from './config.js?v=release19a';
 
 const ROOT='https://xjonikx.github.io/BLTHub/';
 const OAUTH='https://id.twitch.tv/oauth2/';
@@ -109,9 +109,66 @@ export function forget(){
 // One request per connection. The credential is sent only in a TLS frame
 // after connection, never in the URL. No browser CORS preflight.
 // Count the first request of a document, including a cached profile's revalidation.
-const pageParams=new URLSearchParams(location.search);
-let firstPage=/^\/BLTHub\/@/.test(location.pathname)||pageParams.has('profile')?'profile':
- (['cabinet','leaders','players','guide','classes'].includes(pageParams.get('page'))?pageParams.get('page'):'home');
+const VISIT='blthub.visitWindow19';
+function pageName(){
+ if(location.pathname.endsWith('/perks.html'))return 'perks';
+ const params=new URLSearchParams(requestedSearch());
+ if(/^\/BLTHub\/@/.test(location.pathname)||params.has('profile'))return 'profile';
+ const section=params.get('page');
+ return ['cabinet','leaders','players','guide','classes'].includes(section)?section:'home'
+}
+let firstPage=true;
+function sendCommand(ws,action,secret,slot){
+ const session=stored();
+ const publicRead=['population','board','visit','view'].includes(action);
+ // On a Twitch redirect, the grant identifies the returning visitor.
+ const attach=firstPage&&!['summary','activity','close','closeTicket','timing'].includes(action)
+  &&(!returning||action==='create'||action==='view')
+  &&!(publicRead&&session&&session.until<=Date.now()+1500&&action!=='view');
+ const payload={action,secret,slot};
+ if(attach){
+  if(publicRead&&session)payload.secret=session.ticket||'unknown';
+  payload.page=pageName();
+  const now=Date.now(),state=action==='create'||session?'member':'guest';
+  let previous;
+  try{previous=JSON.parse(localStorage.getItem(VISIT))}catch{}
+  payload.arrival=action==='create'||previous?.state!==state||!Number.isFinite(previous?.at)||
+    now-previous.at>=1800000||now<previous.at;
+  ws.send(JSON.stringify(payload));firstPage=false;
+  try{localStorage.setItem(VISIT,JSON.stringify({state,at:now}))}catch{}
+ }else ws.send(JSON.stringify(payload));
+}
+// Only use a standalone view when the page needed no data (cache or static pages).
+export function completeView(){
+ const send=async()=>{
+  if(!firstPage||document.visibilityState==='hidden')return;
+  // A saved 30-day device can outlive its short Hub session. Reuse the
+  // normal renewal path on public sections. Never block the page on it.
+  const prior=stored();
+  if(!returning&&prior?.device&&prior.until<=Date.now()+1500){
+   if(!current&&location.origin===new URL(ROOT).origin&&self===top){
+    current=prior;
+    prior.expire=()=>{if(current===prior){clearTimeout(timer);current=null}};
+   }
+   if(current?.device===prior.device){
+    try{await ensure(current)}catch{}
+   }
+   if(!firstPage)return;
+  }
+  hubCall('view','','',4000).catch(()=>{});
+ };
+ const fallback=()=>{if(firstPage)setTimeout(send,900)};
+ fallback();
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)fallback()});
+ window.addEventListener('pageshow',e=>{if(e.persisted){firstPage=true;fallback()}});
+}
+export async function ownerReport(action,options=''){
+ const s=current;await ensure(s);
+ if(!s||s!==current||!['activity','summary'].includes(action))fail('expired');
+ const reply=await hubCall(action,s.ticket,options);
+ if(s!==current)fail('cancelled');
+ return reply;
+}
 export function hubCall(action,secret='',slot='',timeout=5500){
  return new Promise((resolve,reject)=>{
   const started=performance.now();
@@ -129,7 +186,7 @@ export function hubCall(action,secret='',slot='',timeout=5500){
    try{resolve(JSON.parse(body))}catch{reject(Error('badReply'))}
   }
   ws.onopen=()=>{
-   try{ws.send(JSON.stringify({action,secret,slot,page:firstPage}));firstPage='';sent=true}catch{end('connect')}
+   try{sendCommand(ws,action,secret,slot);sent=true}catch{end('connect')}
   };
   ws.onmessage=e=>{
    try{

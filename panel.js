@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release18a';
-import {sync,design,lookup,watch,cachedPanel,rememberPanel} from './auth.js?v=release18a';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release19a';
+import {sync,design,lookup,watch,cachedPanel,rememberPanel} from './auth.js?v=release19a';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;

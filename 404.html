@@ -9,17 +9,17 @@
   <meta name="robots" content="noindex">
   <title>BLT Hub · Mount &amp; Blade II: Bannerlord</title>
   <link rel="icon" href="/BLTHub/assets/crest.svg">
-  <link rel="stylesheet" href="/BLTHub/hub.css?v=release18a">
-  <link rel="stylesheet" href="/BLTHub/wardrobe.css?v=release18a">
-  <link rel="stylesheet" href="/BLTHub/armory.css?v=release18a">
-  <link rel="modulepreload" href="/BLTHub/auth.js?v=release18a">
-  <link rel="modulepreload" href="/BLTHub/config.js?v=release18a">
-  <link rel="modulepreload" href="/BLTHub/panel.js?v=release18a">
-  <link rel="modulepreload" href="/BLTHub/wardrobe.js?v=release18a">
-  <link rel="modulepreload" href="/BLTHub/directory.js?v=release18a">
-  <link rel="modulepreload" href="/BLTHub/guide.js?v=release18a">
-  <script type="module" src="/BLTHub/app.js?v=release18a"></script>
-  <link rel="stylesheet" href="/BLTHub/obs.css?v=release18a">
+  <link rel="stylesheet" href="/BLTHub/hub.css?v=release19a">
+  <link rel="stylesheet" href="/BLTHub/wardrobe.css?v=release19a">
+  <link rel="stylesheet" href="/BLTHub/armory.css?v=release19a">
+  <link rel="modulepreload" href="/BLTHub/auth.js?v=release19a">
+  <link rel="modulepreload" href="/BLTHub/config.js?v=release19a">
+  <link rel="modulepreload" href="/BLTHub/panel.js?v=release19a">
+  <link rel="modulepreload" href="/BLTHub/wardrobe.js?v=release19a">
+  <link rel="modulepreload" href="/BLTHub/directory.js?v=release19a">
+  <link rel="modulepreload" href="/BLTHub/guide.js?v=release19a">
+  <script type="module" src="/BLTHub/app.js?v=release19a"></script>
+  <link rel="stylesheet" href="/BLTHub/obs.css?v=release19a">
 </head>
 <body class="starting">
   <div id="startup" role="status"><img src="/BLTHub/assets/crest.svg" width="38" height="42" alt="">BLT Hub</div>
@@ -84,7 +84,19 @@
       <details id="usage" hidden><summary>Статистика сайта</summary>
         <div class="usageTools"><select aria-label="Период"><option value="1">24 ч</option><option value="7">7 дней</option><option value="30">30 дней</option></select>
         <button type="button" class="choose">Обновить</button></div>
-        <div class="usageData" aria-live="polite"></div></details>
+        <div class="usageData" aria-live="polite"></div>
+        <h3>Журнал посещений</h3>
+        <p>Время по Москве. События доступны за последние 7 дней. Нажми на ник, чтобы отфильтровать журнал.</p>
+        <form id="activityFilters" autocomplete="off">
+          <select name="days" aria-label="Срок журнала"><option value="1">За 24 часа</option><option value="7">За 7 дней</option></select>
+          <select name="mode" aria-label="События"><option value="all">Все события</option><option value="entry">Начало визита</option><option value="create">Вход через Twitch</option><option value="guest">Гости</option><option value="member">Авторизованные</option><option value="actions">Действия с героем</option><option value="offline">Без кампании</option></select>
+          <input name="nick" type="search" maxlength="26" placeholder="@ник Twitch" aria-label="Ник Twitch">
+          <button type="submit" class="choose">Найти</button>
+        </form>
+        <p id="activityCount" role="status"></p>
+        <div id="activityLog"></div>
+        <button id="activityMore" class="choose" type="button" hidden>Ещё события</button>
+      </details>
       <details id="transport"><summary data-text="diagnostics">Диагностика связи</summary><pre></pre></details>
     </section>
   </main>

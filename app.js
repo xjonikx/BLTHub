@@ -1,5 +1,5 @@
-import {connect,localize,visit,refreshView} from './panel.js?v=release18a';
-import * as auth from './auth.js?v=release18a';
+import {connect,localize,visit,refreshView} from './panel.js?v=release19a';
+import * as auth from './auth.js?v=release19a';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
 const words = {
@@ -51,7 +51,7 @@ function setting(key,value) {
   } catch { return null; }
 }
 let lang = setting('lang') || (navigator.language.startsWith('ru')?'ru':'en');
-import {directory,population,invalidate} from './directory.js?v=release18a';
+import {directory,population,invalidate} from './directory.js?v=release19a';
 const search=new URLSearchParams(auth.requestedSearch());
 const legacy=location.pathname.match(/^\/BLTHub\/@([a-z0-9_]{1,25})\/?$/i);
 const route=legacy?.[1]||(/^[a-z0-9_]{1,25}$/i.test(search.get('profile')||'')?search.get('profile'):null);
@@ -119,48 +119,94 @@ function paintAccount(user){
  }
 }
 const usage=$('#usage'), report=$('.usageData'), period=usage.querySelector('select');
-let summaryRows, summaryVersion=0;
+const feed=$('#activityLog'), filters=$('#activityFilters'), more=$('#activityMore'), indicator=$('#activityCount');
+let summaryRows, summaryVersion=0, activityVersion=0, cursor=0;
 function resetUsage(user){
- summaryVersion++;summaryRows=null;usage.open=false;usage.hidden=!cabinet||user?.login!=='sup_stark';
- report.replaceChildren();
+ summaryVersion++;activityVersion++;summaryRows=null;cursor=0;
+ usage.open=false;usage.hidden=!cabinet||user?.login!=='sup_stark';
+ report.replaceChildren();feed.replaceChildren();indicator.textContent='';filters.reset();more.hidden=true;
 }
+function make(tag,text,cls){
+ const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el
+}
+const sections={home:'Главная',profile:'Профили',leaders:'Лидерборды',cabinet:'Кабинет',players:'Игроки',guide:'Гайды',classes:'Классы',perks:'Калькулятор перков'};
+const events19={create:'Вход через Twitch',sync:'Запрос синхронизации',equip:'Применение оформления',pick:'Выбор рамки',publish:'Публикация баннера',hide:'Снятие баннера'};
 function showUsage(){
  if(!summaryRows)return;
  const table=document.createElement('table');
  function row(cells,header=false){
   const tr=table.insertRow();
-  for(const s of cells){const td=document.createElement(header?'th':'td');td.textContent=s;tr.append(td)}
+  for(const s of cells)tr.append(make(header?'th':'td',s));
  }
  row(['Событие','Без кампании','В кампании','Всего'],true);
  const labels=[
- ['page.','Загрузки страниц'],['page.home','Главная'],['page.profile','Профили'],['page.leaders','Лидерборды'],['page.cabinet','Кабинет'],['page.players','Игроки'],
- ['create','Входы Twitch'],['sync','Запросы синхронизации'],['equip','Применение оформления'],['pick','Выбор рамки'],['publish','Публикация'],['hide','Снятие с публикации'],['failed','Ошибки запросов'],['bytes','Ответы Hub, КиБ']];
+ ['page.','Загрузки страниц'],['entry.guest','Визиты гостей'],['entry.member','Визиты с авторизацией'],
+ ['audience.guest','Просмотры гостей'],['audience.member','Просмотры с авторизацией'],['unclassified','Просмотры без данных о входе'],
+ ...Object.entries(sections).map(([k,v])=>['page.'+k,v]),['create','Входы Twitch'],['sync','Запросы синхронизации'],['equip','Применение оформления'],['pick','Выбор рамки'],['publish','Публикация'],['hide','Снятие с публикации'],['failed','Ошибки запросов'],['bytes','Ответы Hub, КиБ']];
  for(const [key,name] of labels){
   const nums=[0,0];
   for(const [d,active,k,n,bytes] of summaryRows){
    if(d!==Number(period.value))continue;
    if(key==='bytes')nums[+active]+=bytes;
+   else if(key==='unclassified')nums[+active]+=k.startsWith('page.')?n:['audience.member','audience.guest'].includes(k)?-n:0;
    else if(key==='page.'?k.startsWith(key):k===key)nums[+active]+=n;
   }
   row([name,...[...nums,nums[0]+nums[1]].map(v=>key==='bytes'?(v/1024).toFixed(1):String(v))])
  }
- const note=document.createElement('p');
- note.textContent='По часам, включая текущий. Загрузки с обращением к Hub, включая F5. Действия считаются по запросам, без подтверждения игры. Объём ответов без служебного трафика.';
- report.replaceChildren(table,note);
+ report.replaceChildren(table,make('p','Сводка по часам, включая текущий. Новый визит начинается после 30 минут без загрузки страниц или при входе через Twitch. F5 добавляет просмотр. Гостевые визиты не равны числу людей. Действия отражают запросы, а не подтверждение игры.'));
+}
+const dateMSK=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+async function historyRows(append=false){
+ if(usage.hidden||!usage.open)return;
+ const version=++activityVersion;
+ more.hidden=true;
+ if(!append){feed.replaceChildren();cursor=0}
+ const nick=filters.elements.nick.value.trim().replace(/^@/,'').toLowerCase();
+ if(!/^[a-z0-9_]{0,25}$/.test(nick)){indicator.textContent='Введи ник Twitch целиком.';return}
+ const options={days:+filters.elements.days.value,mode:filters.elements.mode.value,nick,seek:cursor};
+ indicator.textContent='Загрузка…';
+ try{
+  const result=await auth.ownerReport('activity',options);
+  if(version!==activityVersion)return;
+  if(result.status==='denied'){resetUsage(null);return}
+  if(result.status!=='activity'||!Array.isArray(result.list))throw Error();
+  indicator.textContent='Разных ников за период до фильтрации — '+result.viewers;
+  if(!result.list.length&&!append)feed.append(make('p','Нет событий по выбранным условиям.'));
+  for(const [id,ms,login,group,kind,page,online] of result.list.slice(0,50)){
+   const item=make('div',null,'activityRow');
+   const who=login?'@'+login:group==='guest'?'Гость':'Сеанс не подтверждён';
+   const what=kind==='entry'?'Визит · '+sections[page]:kind==='page'?sections[page]:events19[kind];
+   const actor=make(login?'button':'span',who,'actor19');
+   if(login){actor.type='button';actor.title='Показать события @'+login;actor.onclick=()=>{filters.elements.nick.value=login;filters.elements.mode.value='all';historyRows()}}
+   const stamp=make('time',dateMSK.format(ms));stamp.dateTime=new Date(ms).toISOString();
+   item.append(stamp,actor,make('span',what),make('small',online?'В кампании':'Без кампании'));
+   feed.append(item);cursor=id;
+  }
+  more.hidden=result.list.length<=50;
+ }catch{if(version===activityVersion){indicator.textContent='Не удалось загрузить журнал. Повтори запрос.';more.hidden=!append}}
 }
 async function loadUsage(){
  if(usage.hidden||!usage.open)return;
  const v=++summaryVersion;
  report.textContent='Загрузка…';
+ historyRows();
  try{
-  const result=await auth.sync('summary','',null,true);
+  const result=await auth.ownerReport('summary');
   if(v!==summaryVersion)return;
   if(result.status!=='summary'){resetUsage(null);return}
   summaryRows=result.rows;showUsage();
  }catch{if(v===summaryVersion)report.textContent='Не удалось загрузить статистику. Попробуй ещё раз.'}
 }
-usage.ontoggle=()=>{if(usage.open)loadUsage()};
-period.onchange=showUsage;usage.querySelector('button').onclick=loadUsage;
+filters.onsubmit=e=>{e.preventDefault();historyRows()};
+filters.onchange=e=>{if(e.target.tagName==='SELECT')historyRows()};
+filters.elements.nick.oninput=()=>{activityVersion++;more.hidden=true};
+more.onclick=()=>historyRows(true);
+usage.ontoggle=()=>{
+ if(usage.open)loadUsage();
+ else{activityVersion++;summaryVersion++;feed.replaceChildren();report.replaceChildren();indicator.textContent='';more.hidden=true}
+};
+period.onchange=showUsage;usage.querySelector('.usageTools button').onclick=loadUsage;
+window.addEventListener('pagehide',()=>resetUsage(account));
 function profile(user){
  resetUsage(user);
  account=user;navigation(!!user);
@@ -237,6 +283,7 @@ if(browse||route){
  }
 }
 document.body.classList.remove('starting');
+auth.completeView();
 auth.loginVisible();
 if(cabinet||route||tab==='leaders'||players||!browse)auth.followChanges(()=>{
  if(cabinet){if(account)refreshView()}
