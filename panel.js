@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release24';
-import {temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release24';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release25';
+import {temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release25';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -295,6 +295,7 @@ const armorIndex=()=>{
  return fetch('https://blthub-taom.pages.dev/sets.json?v=22',{credentials:'omit',referrerPolicy:'no-referrer'})
   .then(r=>{if(!r.ok)throw Error();return r.json()});
 };
+const unearnedWornLabel=()=>t('Надето, облик не получен','Equipped, appearance not unlocked');
 function armorItems(d){
  const f=d?.fitting;
  if(!f?.earned)return empty(t('Коллекция появится после получения данных TAOM с включённой совместимостью экипировки.','Waiting for TAOM data with equipment compatibility enabled.'));
@@ -306,16 +307,18 @@ function armorItems(d){
    const slots={HeadArmor:'head',BodyArmor:'body',Cape:'cape',HandArmor:'gloves',LegArmor:'legs'};
    const labels=t({head:'Шлем',body:'Доспех',cape:'Плечи',gloves:'Перчатки',legs:'Обувь'},
                   {head:'Head',body:'Body',cape:'Shoulders',gloves:'Hands',legs:'Feet'});
-   const rows=[...new Set(f.earned)].map(id=>{
-     const [kind,family]=parts[id]||[],slot=slots[kind];
-     const worn=!!slot&&f.worn[slot]===id;
-     const ready=!!slot&&/^S[A-F0-9]{10}$/.test(f.codes?.[id]);
-     return {id,name:names[id]||id,slot,worn,ready,family,count:counts.get(id)||0};
-   }).sort((a,b)=>b.ready-a.ready||a.worn-b.worn||a.name.localeCompare(b.name,lang));
-   const summary=node('p','total',t('Открыто','Unlocked')+' · '+rows.length+'   /   '+t('Вне комплектов','Standalone')+' · '+rows.filter(x=>!x.count).length);
+   const owned=new Set(f.earned);
+   const equipped=new Map(Object.keys(labels).filter(k=>f.worn?.[k]).map(k=>[f.worn[k],k]));
+   const rows=[...new Set([...owned,...equipped.keys()])].map(id=>{
+     const [kind,family]=parts[id]||[],slot=equipped.get(id)||slots[kind];
+     const worn=equipped.has(id),earned=owned.has(id),available=!!slot&&slots[kind]===slot;
+     const ready=earned&&available&&/^S[A-F0-9]{10}$/.test(f.codes?.[id]);
+     return {id,name:names[id]||id,slot,worn,earned,available,ready,family,count:counts.get(id)||0};
+   }).sort((a,b)=>a.earned-b.earned||b.ready-a.ready||a.worn-b.worn||a.name.localeCompare(b.name,lang));
+   const summary=node('p','total',t('Открыто','Unlocked')+' · '+owned.size+'   /   '+t('Вне комплектов','Standalone')+' · '+rows.filter(x=>x.earned&&!x.count).length);
    const q=node('input');q.type='search';q.placeholder=t('Поиск по названию или ID','Search by name or ID');q.setAttribute('aria-label',q.placeholder);
    const filter=node('select');filter.setAttribute('aria-label',t('Показать облики','Filter looks'));
-   t(['Все открытые','Вне комплектов','Можно заменить','Надето','Пока недоступны'],['All unlocked','Standalone','Available swaps','Equipped','Unavailable']).forEach((label,i)=>filter.add(new Option(label,i)));
+   t(['Все облики','Вне комплектов','Можно заменить','Надето','Пока недоступны','Только открытые'],['All looks','Standalone','Available swaps','Equipped','Unavailable','Unlocked only']).forEach((label,i)=>filter.add(new Option(label,i)));
    const list=node('div','tiles'),more=button('',()=>append(),'choose');
    box.replaceChildren(summary,withKids('div','setFilters',q,filter),list,more);
    let shown=[],index=0;
@@ -324,10 +327,12 @@ function armorItems(d){
        const card=node('article','record');
        const group=r.count?t('В комплектах','In sets')+' · '+r.count:t('Вне комплектов','Standalone');
        card.append(node('small','',[labels[r.slot],group].filter(Boolean).join(' · ')),node('h3','',r.name));
-       if(r.worn||r.ready){
-         card.append(button(r.worn?t('Надето · посмотреть','Equipped · view'):t('Примерить','Try on'),()=>view(4,{[r.slot]:r.id}),'choose'));
+       if(!r.earned)card.append(node('p','note',unearnedWornLabel()));
+       if(r.worn&&r.available||r.ready){
+         const action=!r.earned?t('Посмотреть','View'):r.worn?t('Надето · посмотреть','Equipped · view'):t('Примерить','Try on');
+         card.append(button(action,()=>view(4,{[r.slot]:r.id}),'choose'));
        }else{
-         const note=!r.slot?t('Отсутствует в 3D-каталоге','Missing from 3D catalog'):
+         const note=!r.available?t('Отсутствует в 3D-каталоге','Missing from 3D catalog'):
            r.family==='Dwarf'&&f.race!=='dwarf'?t('Только для гномов','Dwarves only'):
            r.family==='Human'&&f.race==='dwarf'?t('Не подходит гномам','Does not fit dwarves'):
            t('Недоступно для текущего героя или экипировки','Unavailable for this hero or equipment');
@@ -340,7 +345,7 @@ function armorItems(d){
    }
    function refresh(){
      const text=q.value.trim().toLowerCase();
-     shown=rows.filter(r=>[true,!r.count,r.ready&&!r.worn,r.worn,!r.ready&&!r.worn][+filter.value]&&
+     shown=rows.filter(r=>[true,!r.count,r.ready&&!r.worn,r.worn,!r.ready&&!r.worn,r.earned][+filter.value]&&
        (r.name+' '+r.id).toLowerCase().includes(text));
      index=0;list.replaceChildren();append();
      if(!shown.length)list.append(node('p','total',t('Нет подходящих обликов.','No matching looks.')));
@@ -372,7 +377,11 @@ function armorSets(d){
        const card=node('article','record');
        card.append(node('small','',(s.lord?t('Лорд','Lord'):t('Воин','Troop'))+' · '+s.count+'/5'),node('h3','',s.name));
        const parts=node('ul');
-       for(const item of s.items)parts.append(node('li',owned.has(item)?'earned':'',(owned.has(item)?'✓ ':'○ ')+names[item]));
+       for(const [slot,item] of Object.entries(s.parts)){
+         const earned=owned.has(item);
+         const status=!earned&&f?.worn?.[slot]===item?' · '+unearnedWornLabel():'';
+         parts.append(node('li',earned?'earned':'',(earned?'✓ ':'○ ')+names[item]+status));
+       }
        card.append(parts);
        if(s.can)card.append(button(t('Примерить комплект','Try on'),()=>view(4,s.parts),'choose'));
        else if(s.count===5)card.append(node('small','',t('Несовместимо с текущим снаряжением','Not compatible with current gear')));
