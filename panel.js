@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release23';
-import {temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release23';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release24';
+import {temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release24';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -200,7 +200,7 @@ function skins(d){
  const scope=t(['кричалок','серий убийств','достижений'],['battle cries','kill streaks','achievements'])
    .filter((_,i)=>!usable(events[i][1]));
  const text=preview
-   ?t('Здесь можно примерить рамку для игровых уведомлений. Синхронизируй героя, чтобы выбрать свою.','Preview frames for in-game notifications. Sync your hero to choose one.')
+   ?t('Здесь можно примерить рамку для игровых уведомлений. Выбор откроется после подтверждения из игры.','Preview frames for in-game notifications. Choose one once the game confirms your hero.')
    :scope.length===3
      ?t('Выбери одну рамку для своих кричалок, серий убийств и достижений. Она появится на карточках с твоим именем в игре.','Choose one frame for your battle cries, kill streaks and achievements. It will appear on cards with your name in the game.')
      :scope.length
@@ -243,8 +243,8 @@ function skins(d){
  const result=[intro,count];
  if(!preview&&!state.canPick){
    result.push(node('p','catalogNote',state.online===false
-     ?t('Сейчас доступен просмотр. Чтобы поменять рамку, синхронизируй героя, когда ведущий загрузит кампанию.','Preview only. Sync your hero when the streamer loads the campaign to change frames.')
-     :t('Нажми «Синхронизировать» вверху страницы, чтобы выбрать рамку в активной кампании.','Click Sync at the top to choose a frame in the active campaign.')));
+     ?t('Сейчас доступен просмотр. Смена рамки доступна при подключённой кампании.','Preview only. Campaign connection required to change frames.')
+     :t('Для смены рамки требуется подтверждение героя из активной кампании.','The active campaign must confirm the hero before changing frames.')));
  }
  for(let i=0;i<6;i++){
    const bit=1<<i,locked=!available(i),selected=i===picked,applying=busy&&pickId===i;
@@ -285,7 +285,7 @@ function cries(d){
 function titles(d){
  const card=node('article','record');
  card.append(node('small','',t('Текущий титул','Current title')),node('h3','',d?.title||'—'));
- card.append(node('p','note',d?t('Титул зависит от положения героя в кампании.','Your title reflects your position in the campaign.'):t('Синхронизируй героя, чтобы увидеть его титул.','Sync your hero to see their title.')));
+ card.append(node('p','note',d?t('Титул зависит от положения героя в кампании.','Your title reflects your position in the campaign.'):t('Титул появится после получения данных героя.','The title will appear when hero data arrives.')));
  return [card];
 }
 function empty(text){
@@ -297,7 +297,7 @@ const armorIndex=()=>{
 };
 function armorItems(d){
  const f=d?.fitting;
- if(!f?.earned)return empty(t('Для просмотра обликов синхронизируй героя TAOM с включённой совместимостью экипировки.','Sync your TAOM hero with equipment compatibility enabled.'));
+ if(!f?.earned)return empty(t('Коллекция появится после получения данных TAOM с включённой совместимостью экипировки.','Waiting for TAOM data with equipment compatibility enabled.'));
  const box=node('div','armorSets');
  box.append(node('p','total',t('Загружаю облики…','Loading looks…')));
  armorIndex().then(({sets,names,parts})=>{
@@ -360,7 +360,7 @@ function armorSets(d){
      return {...s,items,count,can};
    }).sort((a,b)=>b.can-a.can||b.count-a.count||a.name.localeCompare(b.name,lang));
    const summary=node('p','total',f?t('Собрано полностью','Complete')+' · '+rows.filter(s=>s.count===5).length+' / '+rows.length:
-     t('Для личного прогресса синхронизируй героя TAOM.','Sync your TAOM hero for progress.'));
+     t('Прогресс появится после получения данных героя TAOM.','Progress will appear once the TAOM hero data arrives.'));
    const search=node('input');search.type='search';search.placeholder=t('Найти по имени или предмету','Search by name or armor');search.setAttribute('aria-label',search.placeholder);
    const filter=node('select');filter.setAttribute('aria-label',t('Показать','Show'));
    t(['Все комплекты','Доступны для примерки','Собраны частично','Воины','Лорды'],['All outfits','Available','In progress','Troops','Lords']).forEach((v,i)=>filter.add(new Option(v,i)));
@@ -423,7 +423,7 @@ function collections(d){
  return [menu,body];
 }
 function character(d){
- if(!d)return empty(t('У тебя пока нет сохранённого персонажа. Нажми «Синхронизировать», чтобы получить героя из игры.','Click Sync while the campaign is running to link your character.'));
+ if(!d)return empty(t('Персонаж появится здесь после подтверждения из игры.','Your character will appear once the game confirms ownership.'));
  const records=node('div','tiles');
  const role=node('section','record'),battle=node('section','record');
  role.append(node('h3','',t('Персонаж','Character')),pair(t('Класс','Class'),d.role||'—'),pair(t('Титул','Title'),d.title||'—'),pair(t('Клан','Clan'),d.clan||'—'),pair(t('Королевство','Kingdom'),d.kingdom||'—'));
@@ -442,7 +442,7 @@ function fittingRoom(d,editing=false,outfit=null){
  status.setAttribute('role','status');
  box.append(status);
  if(!d||editing&&!d.fitting){
-   status.textContent=t('Когда стример загрузит кампанию TAOM, нажми «Синхронизировать». Сохранённая модель будет доступна и вне игры.','Sync your TAOM hero to open the fitting room.');
+   status.textContent=t('Модель появится после получения данных героя из кампании TAOM. Сохранённая модель доступна и вне игры.','The model will be available after receiving the TAOM hero data.');
    return [box];
  }
  const start=()=>{
@@ -624,7 +624,7 @@ function awaitHost(){
 }
 function needsFirstSync(reply,slot){
  return reply.status==='ready'&&reply.online&&reply.active&&(!slot||slot===reply.active)&&
-   (!reply.data||!reply.sameWorld)&&!reply.cooldown;
+   (!reply.data||!reply.sameWorld||reply.canPick===false)&&!reply.cooldown;
 }
 async function readProfile(slot='',quiet=false){
  if(!user||busy||quiet&&reading)return;
@@ -642,7 +642,9 @@ async function readProfile(slot='',quiet=false){
   reading=false;
   if(needsFirstSync(next,slot)){
    received(next);
-   if(next.data)state=next;
+   // The roster may already have populated a private snapshot. Show it
+   // while the game confirms the owner for the current campaign run.
+   if(next.data){state=next;state.status='saved';display()}
    return load('sync');
   }
   if(quiet&&next.updated===state.updated&&next.active===state.active&&next.online===state.online&&next.canPick===state.canPick&&next.status!=='pending'&&JSON.stringify(next.sharing)===JSON.stringify(state.sharing)){
@@ -659,7 +661,7 @@ async function readProfile(slot='',quiet=false){
  }
 }
 export function refreshView(){
- if(!user||busy||document.hidden)return;
+ if(!user||busy||reading||document.hidden)return;
  clearTimeout(discoveryTimer);
  readProfile(state.profile||requestedSlot,!readError);
 }

@@ -1,4 +1,4 @@
-import {profileURL} from './auth.js?v=release23';
+import {profileURL} from './auth.js?v=release24';
 // Artwork order, default accents and SVG paths from the card editor.
 const art=[
   ["skins", "Золотой лев", "Golden Lion", "#edc477", 2],
@@ -331,9 +331,9 @@ export function wardrobe(hero,account,lang,api){
   apply.textContent=same?t('Сохранено в игре · HUD для OBS','Saved in game · OBS HUD'):t('Применить в игре и OBS','Apply in game and OBS');
   plain.disabled=sending||api.busy;
   publish.disabled=plain.disabled||!hero||!!blocked.length;
-  feedback.textContent=!library.length?t('Синхронизируй героя, чтобы проверить достижения.','Sync your hero to check unlocks.'):
+  feedback.textContent=!library.length?t('Достижения появятся после получения данных героя.','Waiting for hero achievements.'):
    blocked.length?t('Закрыто · ','Locked · ')+blocked.map(i=>title(i)+' — '+lock(i)).join(' • '):
-   !api.enabled&&!api.busy?t('Черновик доступен в этой вкладке. Для передачи в игру и OBS нажми «Синхронизировать» во время кампании.','Draft saved in this tab. Sync during a campaign to enable in-game and OBS changes.'):'';
+   !api.enabled&&!api.busy?t('Черновик доступен в этой вкладке. Передача в игру и OBS откроется после подтверждения героя в кампании.','Draft saved in this tab. The active campaign must confirm your hero to enable changes in game and OBS.'):'';
  }
  root.append(tools,gallery);filter();update();return [root];
 }
