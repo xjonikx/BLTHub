@@ -302,9 +302,9 @@ export function rememberPanel(value){
   sessionStorage.setItem(PRIVATE,JSON.stringify({owner,last:profile,slots,until:Math.min(current.until,Date.now()+1800000)}));
  }catch{}
 }
-// A lost status response must never submit another action. This calls the
-// same ticket-scoped RPC as hub-login, with the original job UUID for polls.
-async function statusOverHttp(ticket,op,chosen,timeout){
+// Reuse the same ticket-scoped RPC and request UUID. The server deduplicates
+// sync:<uuid> and polls. Never replay a collection change through this path.
+async function panelOverHttp(ticket,op,chosen,timeout){
  const started=performance.now();
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),timeout);
@@ -331,14 +331,14 @@ async function statusOverHttp(ticket,op,chosen,timeout){
 }
 async function rpc(session,op,chosen='',timeout=7500){
  const arg=chosen||'';
- if(op!=='read'&&op!=='poll')return hubCall(op==='close'?'closeTicket':op,session,arg,timeout);
+ if(op!=='read'&&op!=='poll'&&op!=='sync')return hubCall(op==='close'?'closeTicket':op,session,arg,timeout);
  const start=performance.now();
  try{
    return await hubCall(op,session,arg,Math.min(3000,Math.ceil(timeout/2)));
  }catch(e){
    const remaining=Math.floor(timeout-(performance.now()-start));
    if(!temporary(e)||e.message==='limited'||remaining<200||current?.ticket!==session)throw e;
-   return statusOverHttp(session,op,arg,remaining);
+   return panelOverHttp(session,op,arg,remaining);
  }
 }
 export async function sync(op,chosen,notify,once=false,timeout=7500){

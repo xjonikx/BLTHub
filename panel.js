@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release22';
-import {temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release22';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release23';
+import {temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release23';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -561,9 +561,9 @@ function display(render=true){
   limited:t('Слишком много запросов. Подожди немного и повтори.','Too many requests. Wait a moment and try again.'),
   access:t('Сервер отклонил запрос. Попробуй войти снова.','The server rejected the request. Try signing in again.'),
   badReply:t('Ответ сервера получен не полностью. Повтори синхронизацию.','Incomplete server response. Try syncing again.'),
-  unconfirmed:t('Игра пока не подтвердила выбор. Проверь рамку после синхронизации.','The game has not confirmed your choice. Sync to check your frame.'),
+  unconfirmed:t('Получен ответ на другой запрос. Обнови данные героя.','Another request was answered. Refresh the hero data.'),
   saved:'',readFailed:t('Не удалось загрузить данные с сайта. Вход сохранён.','Profile unavailable. You are still signed in.'),
-  offline:t('Игра сейчас не на связи. Обновить данные можно, когда загружена кампания и включён BLT Hub.','Game offline. Sync is available when a campaign is running with BLT Hub enabled.'),
+  offline:!state.data?t('Ждём подключения кампании. Герой загрузится автоматически.','Waiting for the campaign. Your hero will load automatically.'):t('Игра сейчас не на связи. Обновить данные можно, когда загружена кампания и включён BLT Hub.','Game offline. Sync is available when a campaign is running with BLT Hub enabled.'),
   ready:t('Кампания подключена. Нажми «Синхронизировать», чтобы загрузить героя.','Campaign connected. Click Sync to load your hero.'),
   done:t('Показаны данные последней синхронизации.','Showing the last synced data.'),
   loading:t('Загружаем данные кабинета…','Loading your profile…'),
@@ -610,6 +610,22 @@ function initialTab(key,fallback,max=3){
  return /^[0-9]$/.test(v||'')&&Number(v)<=max?Number(v):fallback;
 }
 let readToken=0,reading=false,readError=false,requestedSlot='';
+let discoveryTimer;
+function awaitHost(){
+ clearTimeout(discoveryTimer);
+ // No private record yet. Check for the campaign coming online while the
+ // dashboard is visible. A roster update can also trigger refreshView().
+ if(user&&!state.data&&!state.online){
+   discoveryTimer=setTimeout(()=>{
+     if(!document.hidden&&!busy&&!reading)refreshView();
+     else awaitHost();
+   },30000);
+ }
+}
+function needsFirstSync(reply,slot){
+ return reply.status==='ready'&&reply.online&&reply.active&&(!slot||slot===reply.active)&&
+   (!reply.data||!reply.sameWorld)&&!reply.cooldown;
+}
 async function readProfile(slot='',quiet=false){
  if(!user||busy||quiet&&reading)return;
  const token=++readToken,stamp=session;
@@ -617,15 +633,20 @@ async function readProfile(slot='',quiet=false){
  if(!quiet){
   error='';
   const saved=cachedPanel(slot);
-  if(saved&&(!state.data||state.profile!==saved.profile)){state=saved;link='unknown';display()}
+  if(saved&&(!state.data||state.profile!==saved.profile)){state=saved;link='unknown';display();awaitHost()}
   else display(false);
  }
  try{
   const next=await sync('read',slot,undefined,true,4500);
   if(stamp!==session||token!==readToken||busy)return;
   reading=false;
+  if(needsFirstSync(next,slot)){
+   received(next);
+   if(next.data)state=next;
+   return load('sync');
+  }
   if(quiet&&next.updated===state.updated&&next.active===state.active&&next.online===state.online&&next.canPick===state.canPick&&next.status!=='pending'&&JSON.stringify(next.sharing)===JSON.stringify(state.sharing)){
-   received(next);display(false);return
+   received(next);display(false);awaitHost();return
   }
   load('read',slot,next,true);
  }catch(e){
@@ -633,12 +654,13 @@ async function readProfile(slot='',quiet=false){
   reading=false;
   if(e.message==='expired')return onExpiry();
   if(!quiet||!state.data){
-   readError=true;error='readFailed';state.canPick=false;link='unknown';display()
+   readError=true;error='readFailed';state.canPick=false;link='unknown';display();awaitHost()
   }
  }
 }
 export function refreshView(){
  if(!user||busy||document.hidden)return;
+ clearTimeout(discoveryTimer);
  readProfile(state.profile||requestedSlot,!readError);
 }
 let onExpiry,channel;
@@ -707,7 +729,7 @@ async function load(op,chosen='',initial,once=false){
    if(result.data&&result.data.version!==1){error='invalid';return}
    if(result.status==='done'&&!result.data){error='failed';return}
    state=result;
-   if(op==='read'&&phase!=='waiting'&&['offline','ready','done','changed'].includes(result.status))state.status='saved';
+   if(op==='read'&&result.data&&phase!=='waiting'&&['offline','ready','done','changed'].includes(result.status))state.status='saved';
    rememberPanel(state);
    if(result.profile)routeValue('slot',result.profile);
    if((op==='pick'||op==='sync')&&result.status==='ready')state.status='changed';
@@ -728,12 +750,12 @@ async function load(op,chosen='',initial,once=false){
      state.canPick=false;
      link='unknown';
    }
- }finally{if(stamp===session){channel?.stop();channel=null;busy=false;pickId=null;display()}}
+ }finally{if(stamp===session){channel?.stop();channel=null;busy=false;pickId=null;display();awaitHost()}}
 }
 export function localize(value){lang=value;if(visitor)renderVisit();else display()}
 export function connect(account,expired){
  fittingRequest?.abort();
- renderedRoom=null;
+ clearTimeout(discoveryTimer);renderedRoom=null;
  ++readToken;reading=false;readError=false;
  ++session;channel?.stop();channel=null;clearDraft();awardView=null;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
  user=account;onExpiry=expired;state={};busy=false;page=initialTab('tab',3,5);collection=initialTab('group',0,5);cooldown=0;error='';
