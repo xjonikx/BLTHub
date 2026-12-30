@@ -21,10 +21,18 @@ export async function begin(){
 }
 const events=[];
 function trace(text){
-  events.push(new Date().toLocaleTimeString()+'  '+text);
-  if(events.length>24)events.shift();
+  events.push(new Date().toISOString().slice(11,23)+'Z'+'  '+text);
+  if(events.length>160)events.shift();
   const out=document.querySelector('#transport pre');
   if(out)out.textContent=events.join('\n');
+}
+// Keep only a short correlation prefix. No tickets, payloads, login or codes.
+function requestTag(key){
+ const id=typeof key==='string'?key.replace(/^sync:/,''):'';
+ return /^[a-f0-9-]{36}$/i.test(id)?id.slice(0,8):'-';
+}
+export function tracePanel(op,id,status,started){
+ trace('panel '+op+' req='+requestTag(id)+' '+status+' totalMs='+Math.round(performance.now()-started));
 }
 // Phase boundaries survive redirects and F5. The first navigation back
 // includes Twitch's consent screen. No identity or session material is logged.
@@ -360,6 +368,7 @@ function readPanel(session,op,arg,timeout){
    function alternate(){
      if(started||stop.signal.aborted)return;
      started=true;
+     trace('alternate WSS '+op+' req='+requestTag(arg));
      if(current?.ticket!==session)return finish(reject,Error('cancelled'));
      const left=Math.floor(timeout-(performance.now()-start));
      if(left<=0)return finish(reject,Error('timeout'));
@@ -378,6 +387,7 @@ async function rpc(session,op,chosen='',timeout=7500){
  }catch(e){
    const remaining=Math.floor(timeout-(performance.now()-start));
    if(!temporary(e)||e.message==='limited'||remaining<200||current?.ticket!==session)throw e;
+   trace('retry WSS sync req='+requestTag(arg));
    return hubCall(op,session,arg,remaining);
  }
 }
@@ -389,8 +399,14 @@ export async function sync(op,chosen,notify,once=false,timeout=7500){
   const key=op==='sync'?'sync:'+crypto.randomUUID():chosen;
   async function get(action,arg){
     const used=s.ticket;
+    if(action==='sync'||action==='poll')trace('start '+action+' req='+requestTag(arg));
     const value=await rpc(used,action,arg,timeout);
     if(!value?.status)fail('badReply');
+    if(action==='sync'||action==='poll'||action==='read'){
+      const id=requestTag(value.signal||value.request||arg);
+      const left=Number.isFinite(value.remaining)?' remainingMs='+Math.round(value.remaining):'';
+      trace(action+' req='+id+' '+value.status+' online='+Boolean(value.online)+left);
+    }
     if(value.status==='expired'&&valid()&&used!==s.ticket)fail('server');
     return value;
   }
@@ -547,7 +563,7 @@ function sendFrame(topic,event,payload,id){
  realtime.send(JSON.stringify({topic,event,payload,ref:id}));
 }
 function joinChannel(topic,entry){
- entry.id=ref();
+ entry.id=ref();entry.start=performance.now();
  entry.joined=false;
  clearTimeout(entry.timer);
  entry.timer=setTimeout(()=>disconnect('join timeout'),12000);
@@ -568,10 +584,11 @@ function disconnect(reason){
  retry=setTimeout(openRealtime,backoff+Math.random()*350);
  backoff=Math.min(15000,backoff*2);
 }
+let pingAt=0,previousAt=0;
 function heartbeat(){
  if(realtime?.readyState!==1)return;
  if(priorPing!==null)return disconnect('heartbeat timeout');
- priorPing=pingRef;
+ priorPing=pingRef;previousAt=pingAt;pingAt=performance.now();
  pingRef=ref();
  sendFrame('phoenix','heartbeat',{},pingRef);
  beat=setTimeout(heartbeat,10000);
@@ -593,6 +610,7 @@ function openRealtime(){
    let m;try{m=JSON.parse(e.data)}catch{return}
    if(m.topic==='phoenix'&&m.event==='phx_reply'&&pingRef!==null&&(m.ref===pingRef||(priorPing!==null&&m.ref===priorPing))){
      if(m.payload?.status!=='ok')return disconnect('heartbeat rejected');
+     trace('WS pong rttMs='+Math.round(performance.now()-(m.ref===pingRef?pingAt:previousAt)));
      priorPing=pingRef=null;backoff=500;clearTimeout(beat);beat=setTimeout(heartbeat,20000);
      return;
    }
@@ -601,7 +619,7 @@ function openRealtime(){
    if(m.event==='phx_reply'&&m.ref===entry.id){
      if(m.payload?.status!=='ok')return disconnect('join rejected');
      if(entry.joined)return;
-     entry.joined=true;clearTimeout(entry.timer);trace('WS joined');
+     entry.joined=true;clearTimeout(entry.timer);trace('WS joined '+(m.topic.startsWith('realtime:blt-v-')?'req='+requestTag(m.topic.slice(-36)):'public')+' ms='+Math.round(performance.now()-entry.start));
      for(const listener of entry.listeners)listener.onJoin?.();
    }else if(m.event==='broadcast'&&entry.joined){
      for(const listener of entry.listeners)listener.onEvent(m.payload?.event);
@@ -635,7 +653,7 @@ export function watch(id){
  if(!/^[a-f0-9-]{36}$/.test(id))fail('badReply');
  let woken=false,pending,timer;
  const wake=()=>{woken=true;clearTimeout(timer);pending?.();pending=null};
- const stop=subscribe('realtime:blt-v-'+id,x=>{if(x==='wake'){trace('WS wake');wake()}},wake);
+ const stop=subscribe('realtime:blt-v-'+id,x=>{if(x==='wake'){trace('WS wake req='+requestTag(id));wake()}},wake);
  return {stop(){stop();wake()},async wait(ms){
   if(!woken)await new Promise(resolve=>{pending=resolve;timer=setTimeout(resolve,ms)});
   const result=woken;woken=false;pending=null;return result

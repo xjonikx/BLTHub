@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release27';
-import {temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release27';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release28';
+import {tracePanel,temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release28';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -678,7 +678,8 @@ let onExpiry,channel;
 async function load(op,chosen='',initial,once=false){
  if(busy||!user)return;
  ++readToken;reading=false;readError=false;
- const stamp=session;
+ const stamp=session,started=performance.now();
+ let correlation;
  pickId=op==='pick'?chosen.id:null;
  const again=n=>{
    if(stamp!==session)return;
@@ -699,6 +700,7 @@ async function load(op,chosen='',initial,once=false){
      display(page<4||!$('#content .fittingRoom iframe'));
    }
    const requestId=result.signal;
+   correlation=requestId||result.request;
    let fallbackDelay=1800,failures=0;
    while(result.status==='pending'){
      const remaining=Math.max(0,deadline-Date.now());
@@ -768,7 +770,7 @@ async function load(op,chosen='',initial,once=false){
      state.canPick=false;
      link='unknown';
    }
- }finally{if(stamp===session){channel?.stop();channel=null;busy=false;pickId=null;display();awaitHost()}}
+ }finally{if(stamp===session){channel?.stop();channel=null;busy=false;pickId=null;display();tracePanel(op,correlation,error||state.status,started);awaitHost()}}
 }
 export function localize(value){lang=value;if(visitor)renderVisit();else display()}
 export function connect(account,expired){
