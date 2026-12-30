@@ -433,6 +433,19 @@ export async function logout(){
  else await rpc(s.ticket,'close')
 }
 
+export async function fittingSnapshot(signal){
+ const s=current;
+ await ensure(s);
+ const response=await fetch('https://blthub-taom.pages.dev/api/avatar',{
+   method:'POST',body:s.ticket,credentials:'omit',cache:'no-store',redirect:'error',
+   referrerPolicy:'no-referrer',signal
+ });
+ if(current!==s)fail('cancelled');
+ if(response.status===401)fail('expired');
+ if(response.status===404)return null;
+ if(!response.ok)fail('server');
+ return response.json();
+}
 export async function design(action,slot,revision,choice){
  const s=current;
  await ensure(s);

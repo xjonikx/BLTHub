@@ -297,3 +297,13 @@ footer{flex-wrap:wrap;gap:12px}
  .activityRow>span:not(.actor19){grid-column:1;grid-row:2}
  .activityRow small{grid-column:2;grid-row:2}
 }
+.pageBody.fittingBody{padding:0;background:#0e1516}
+.fittingRoom p{padding:12px 20px;margin:0;color:#b1c6c6;font-size:14px;line-height:1.5}
+.fittingRoom iframe{display:block;width:100%;height:clamp(730px,88dvh,1100px);border:0}
+@media(max-width:1020px){
+ .fittingRoom iframe{height:1230px}
+}
+@media(max-width:650px){
+ #dashboard .tabs button:nth-child(5){grid-column:1/-1}
+ .fittingRoom p{padding:10px 14px;font-size:13px}
+}

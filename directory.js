@@ -1,4 +1,4 @@
-import {sync,hubCall,profileURL} from './auth.js?v=release19a';
+import {sync,hubCall,profileURL} from './auth.js?v=release20';
 import {soon} from './guide.js?v=release19a';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){

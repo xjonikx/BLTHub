@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release19a';
-import {sync,design,lookup,watch,cachedPanel,rememberPanel} from './auth.js?v=release19a';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release20';
+import {sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release20';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -327,7 +327,62 @@ function character(d){
  records.append(role,battle);
  return [records];
 }
+let fittingRequest;
+function fittingRoom(d){
+ const box=node('section','fittingRoom');
+ const status=node('p','',t('Открываю примерочную…','Opening the fitting room…'));
+ status.setAttribute('role','status');
+ box.append(status);
+ if(!d){
+   status.textContent=t('Синхронизируй героя TAOM с кампанией, чтобы открыть примерочную.','Sync your TAOM hero to open the fitting room.');
+   return [box];
+ }
+ const start=()=>{
+   fittingRequest?.abort();
+   const controller=fittingRequest=new AbortController();
+   const {signal}=controller;
+   const origin='https://blthub-taom.pages.dev';
+   status.textContent=t('Открываю примерочную…','Opening the fitting room…');
+   box.replaceChildren(status);
+   const frame=node('iframe');
+   frame.title=t('Примерочная TAOM','TAOM fitting room');
+   frame.referrerPolicy='no-referrer';
+   frame.allowFullscreen=true;
+   frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads');
+   const fail=()=>{
+     if(!box.isConnected||signal.aborted)return;
+     controller.abort();
+     status.textContent=t('Не удалось загрузить героя.','Could not load the hero.');
+     box.replaceChildren(status,button(t('Повторить','Retry'),start,'choose'));
+   };
+   const timeout=setTimeout(fail,30000);
+   signal.addEventListener('abort',()=>clearTimeout(timeout),{once:true});
+   const snapshotRequest=fittingSnapshot(signal).catch(()=>{fail();return null});
+   let sent=false;
+   window.addEventListener('message',async event=>{
+     if(sent||event.origin!==origin||event.source!==frame.contentWindow||event.data?.type!=='blt-ready')return;
+     sent=true;
+     try{
+       const snapshot=await snapshotRequest;
+       if(signal.aborted||!box.isConnected)return;
+       clearTimeout(timeout);
+       if(!snapshot){
+         status.textContent=t('Для этого героя ещё нет 3D-снимка в текущем экспорте TAOM.','No snapshot for this hero in the current TAOM export.');
+         box.replaceChildren(status);return;
+       }
+       frame.contentWindow.postMessage({type:'blt-avatar',snapshot},origin);
+       status.textContent=t('Герой и броня на момент экспорта TAOM. Примерка не меняет экипировку в игре.',
+         'Hero and armor at the time of the TAOM export. Previewing does not change in-game equipment.');
+     }catch{fail()}
+   },{signal});
+   frame.src=origin+'/';
+   box.append(frame);
+ };
+ start();
+ return [box];
+}
 function view(){
+ fittingRequest?.abort();
  const out=$('#content');out.replaceChildren();
  const d=state.data;
  if(d){
@@ -340,12 +395,21 @@ function view(){
  const tabs=node('div','tabs');
  const body=node('div','pageBody');
  const sections=[character,hero=>hero?describe(hero):empty(t('Статистика пока не загружена.','No statistics loaded yet.')),hero=>hero?awards(hero):empty(t('Достижения пока не загружены.','No achievements loaded yet.')),collections];
+ const labels=t(['Персонаж','Статистика','Достижения','Коллекции'],['Character','Statistics','Achievements','Collections']);
+ if((state.profile||state.active)==='TAOM'||(!d&&!state.profile&&!state.active)){
+   labels.push(t('Примерочная','Fitting room'));
+   sections.push(fittingRoom);
+ }
+ if(page>=sections.length)page=3;
  const go=i=>{
+   if(page===i&&body.querySelector('.fittingRoom'))return;
+   fittingRequest?.abort();
    page=i;routeValue('tab',i);
+   body.classList.toggle('fittingBody',i===4);
    Array.from(tabs.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===page)));
    body.replaceChildren(...sections[page](d));
  };
- t(['Персонаж','Статистика','Достижения','Коллекции'],['Character','Statistics','Achievements','Collections']).forEach((name,i)=>tabs.append(button(name,()=>go(i))));
+ labels.forEach((name,i)=>tabs.append(button(name,()=>go(i))));
  out.append(tabs,body);go(page);
 }
 function updateButton(){
@@ -425,9 +489,9 @@ function routeValue(key,value){
  if(value!=null)url.searchParams.set(key,String(value));else url.searchParams.delete(key);
  if(url.href!==location.href)history.replaceState(null,'',url);
 }
-function initialTab(key,fallback){
+function initialTab(key,fallback,max=3){
  const v=new URL(location).searchParams.get(key);
- return /^[0-3]$/.test(v||'')?Number(v):fallback;
+ return /^[0-9]$/.test(v||'')&&Number(v)<=max?Number(v):fallback;
 }
 let readToken=0,reading=false,readError=false,requestedSlot='';
 async function readProfile(slot='',quiet=false){
@@ -540,9 +604,10 @@ async function load(op,chosen='',initial,once=false){
 }
 export function localize(value){lang=value;if(visitor)renderVisit();else display()}
 export function connect(account,expired){
+ fittingRequest?.abort();
  ++readToken;reading=false;readError=false;
  ++session;channel?.stop();channel=null;clearDraft();awardView=null;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
- user=account;onExpiry=expired;state={};busy=false;page=initialTab('tab',3);collection=initialTab('group',0);cooldown=0;error='';
+ user=account;onExpiry=expired;state={};busy=false;page=initialTab('tab',3,4);collection=initialTab('group',0);cooldown=0;error='';
  clearInterval(pulse);
  document.body.classList.toggle('signed',!!user);
  root.hidden=!user;
