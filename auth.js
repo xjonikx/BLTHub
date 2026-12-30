@@ -321,7 +321,7 @@ async function panelOverHttp(ticket,op,chosen,timeout,signal){
      body:JSON.stringify({ticket,op,chosen}),signal:controller.signal
    });
    status=response.status;
-   if(!response.ok)fail(status===429?'limited':status>=500?'server':'access');
+   if(!response.ok)fail(status===429?'limited':status>=500||status===408?'server':'access');
    const result=await response.json();
    if(!result?.status)fail('badReply');
    return result;
@@ -341,7 +341,7 @@ function readPanel(session,op,arg,timeout){
  return new Promise((resolve,reject)=>{
    const stop=new AbortController(),start=performance.now();
    let started=false,failed=0;
-   const timer=setTimeout(alternate,Math.min(1600,timeout/2));
+   const timer=setTimeout(alternate,Math.min(1100,timeout/2));
    function finish(fn,value){
      if(stop.signal.aborted)return;
      clearTimeout(timer);
@@ -363,9 +363,9 @@ function readPanel(session,op,arg,timeout){
      if(current?.ticket!==session)return finish(reject,Error('cancelled'));
      const left=Math.floor(timeout-(performance.now()-start));
      if(left<=0)return finish(reject,Error('timeout'));
-     panelOverHttp(session,op,arg,left,stop.signal).then(accept,failedRead);
+     hubCall(op,session,arg,left,stop.signal).then(accept,failedRead);
    }
-   hubCall(op,session,arg,timeout,stop.signal).then(accept,failedRead);
+   panelOverHttp(session,op,arg,timeout,stop.signal).then(accept,failedRead);
  });
 }
 async function rpc(session,op,chosen='',timeout=7500){
@@ -374,11 +374,11 @@ async function rpc(session,op,chosen='',timeout=7500){
  if(op!=='sync')return hubCall(op==='close'?'closeTicket':op,session,arg,timeout);
  const start=performance.now();
  try{
-   return await hubCall(op,session,arg,Math.min(3000,Math.ceil(timeout/2)));
+   return await panelOverHttp(session,op,arg,Math.min(2700,Math.ceil(timeout/2)));
  }catch(e){
    const remaining=Math.floor(timeout-(performance.now()-start));
    if(!temporary(e)||e.message==='limited'||remaining<200||current?.ticket!==session)throw e;
-   return panelOverHttp(session,op,arg,remaining);
+   return hubCall(op,session,arg,remaining);
  }
 }
 export async function sync(op,chosen,notify,once=false,timeout=7500){
@@ -538,35 +538,98 @@ export async function lookup(nickname){
   return hubCall('visit','',nickname,3500)
  }
 }
-// Broadcast invalidates cached state. Read once after join to close the subscribe/commit race.
-function subscribe(topic,onEvent,onJoin){
- let ws,beat,retry,stopped=false,delay=300,seq=1,last=0;
- function open(){
-  if(stopped)return;
-  const socket=ws=new WebSocket(BASE.replace('https:','wss:')+'/realtime/v1/websocket?vsn=1.0.0&apikey='+encodeURIComponent(API_KEY));
-  const send=(key,event,payload,ref)=>socket.send(JSON.stringify({topic:key,event,payload,ref}));
-  last=Date.now();
-  beat=setInterval(()=>{
-   if(Date.now()-last>25000)return socket.close();
-   if(socket.readyState===1)send('phoenix','heartbeat',{},String(++seq));
-  },10000);
-  socket.onopen=()=>send(topic,'phx_join',{config:{broadcast:{self:false,ack:false},presence:{enabled:false},postgres_changes:[],private:false}},'1');
-  socket.onmessage=e=>{
-   if(stopped||socket!==ws)return;
-   let m;try{m=JSON.parse(e.data)}catch{return}
-   if(m.event==='phx_reply'&&m.payload?.status==='ok'){
-    last=Date.now();
-    if(m.topic===topic&&m.ref==='1'){delay=300;trace('WS joined');onJoin?.()}
-   }else if(m.topic===topic&&m.event==='broadcast')onEvent(m.payload?.event);
-   else if(m.topic===topic)socket.close();
-  };
-  socket.onclose=()=>{
-   clearInterval(beat);
-   if(!stopped){trace('WS reconnect');retry=setTimeout(open,delay);delay=Math.min(4000,delay*2)}
-  };
+// Share one Realtime connection across public invalidations and the viewer's
+// short-lived job. Only authenticated HTTPS reads can deliver profile data.
+const topics=new Map();
+let realtime=null,retry,beat,sequence=0,backoff=500,pingRef=null,priorPing=null;
+const ref=()=>String(++sequence);
+function sendFrame(topic,event,payload,id){
+ realtime.send(JSON.stringify({topic,event,payload,ref:id}));
+}
+function joinChannel(topic,entry){
+ entry.id=ref();
+ entry.joined=false;
+ clearTimeout(entry.timer);
+ entry.timer=setTimeout(()=>disconnect('join timeout'),12000);
+ sendFrame(topic,'phx_join',{config:{broadcast:{self:false,ack:false},
+   presence:{enabled:false},postgres_changes:[],private:false}},entry.id);
+}
+function disconnect(reason){
+ const old=realtime;
+ realtime=null;priorPing=pingRef=null;
+ clearTimeout(beat);clearTimeout(retry);
+ for(const entry of topics.values()){clearTimeout(entry.timer);entry.joined=false}
+ if(old){
+   old.onclose=old.onerror=old.onmessage=old.onopen=null;
+   try{old.close()}catch{}
  }
- open();
- return ()=>{stopped=true;clearInterval(beat);clearTimeout(retry);ws?.close()}
+ if(!topics.size||navigator.onLine===false)return;
+ trace('WS reconnect '+reason);
+ retry=setTimeout(openRealtime,backoff+Math.random()*350);
+ backoff=Math.min(15000,backoff*2);
+}
+function heartbeat(){
+ if(realtime?.readyState!==1)return;
+ if(priorPing!==null)return disconnect('heartbeat timeout');
+ priorPing=pingRef;
+ pingRef=ref();
+ sendFrame('phoenix','heartbeat',{},pingRef);
+ beat=setTimeout(heartbeat,10000);
+}
+function openRealtime(){
+ if(realtime||!topics.size||navigator.onLine===false)return;
+ clearTimeout(retry);
+ try{realtime=new WebSocket(BASE.replace('https:','wss:')+'/realtime/v1/websocket?vsn=1.0.0&apikey='+encodeURIComponent(API_KEY))}
+ catch{return disconnect('connect')}
+ const ws=realtime;
+ beat=setTimeout(()=>disconnect('connect timeout'),12000);
+ ws.onopen=()=>{
+   clearTimeout(beat);
+   beat=setTimeout(heartbeat,20000);
+   for(const [topic,entry] of topics)joinChannel(topic,entry);
+ };
+ ws.onmessage=e=>{
+   if(realtime!==ws)return;
+   let m;try{m=JSON.parse(e.data)}catch{return}
+   if(m.topic==='phoenix'&&m.event==='phx_reply'&&pingRef!==null&&(m.ref===pingRef||(priorPing!==null&&m.ref===priorPing))){
+     if(m.payload?.status!=='ok')return disconnect('heartbeat rejected');
+     priorPing=pingRef=null;backoff=500;clearTimeout(beat);beat=setTimeout(heartbeat,20000);
+     return;
+   }
+   const entry=topics.get(m.topic);
+   if(!entry)return;
+   if(m.event==='phx_reply'&&m.ref===entry.id){
+     if(m.payload?.status!=='ok')return disconnect('join rejected');
+     if(entry.joined)return;
+     entry.joined=true;clearTimeout(entry.timer);trace('WS joined');
+     for(const listener of entry.listeners)listener.onJoin?.();
+   }else if(m.event==='broadcast'&&entry.joined){
+     for(const listener of entry.listeners)listener.onEvent(m.payload?.event);
+   }else if(m.event==='phx_error'||m.event==='phx_close'||(m.event==='system'&&m.payload?.status==='error')){
+     disconnect('channel');
+   }
+ };
+ ws.onclose=e=>disconnect('code '+e.code);
+ ws.onerror=()=>disconnect('transport');
+}
+window.addEventListener('online',openRealtime);
+window.addEventListener('offline',()=>disconnect('offline'));
+function subscribe(topic,onEvent,onJoin){
+ const listener={onEvent,onJoin};
+ let entry=topics.get(topic);
+ if(!entry){
+   entry={listeners:new Set(),joined:false};
+   topics.set(topic,entry);
+   if(realtime?.readyState===1)joinChannel(topic,entry);
+   else if(!realtime&&topics.size===1)openRealtime();
+ }else if(entry.joined)queueMicrotask(()=>{if(entry.listeners.has(listener))onJoin?.()});
+ entry.listeners.add(listener);
+ return ()=>{
+   if(!entry.listeners.delete(listener)||entry.listeners.size)return;
+   clearTimeout(entry.timer);topics.delete(topic);
+   if(!topics.size)disconnect('idle');
+   else if(realtime?.readyState===1)sendFrame(topic,'phx_leave',{},ref());
+ };
 }
 export function watch(id){
  if(!/^[a-f0-9-]{36}$/.test(id))fail('badReply');

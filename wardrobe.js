@@ -1,4 +1,4 @@
-import {profileURL} from './auth.js?v=release26';
+import {profileURL} from './auth.js?v=release27';
 // Artwork order, default accents and SVG paths from the card editor.
 const art=[
   ["skins", "Золотой лев", "Golden Lion", "#edc477", 2],
