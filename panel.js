@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release25';
-import {temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release25';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release26';
+import {temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release26';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -565,7 +565,7 @@ function display(render=true){
  slot.disabled=busy;slot.setAttribute('aria-label',t('Сохранённый профиль','Saved profile'));
  slot.replaceChildren(...(state.profiles||[]).map(k=>new Option(k,k,false,k===state.profile)));
  const messages={
-  retry:t('Восстанавливаем связь… Попытка ','Reconnecting… Attempt ')+retryCount+' / 1',
+  retry:t('Повторно проверяем ответ… Попытка ','Checking the response again… Attempt ')+retryCount,
   server:t('Сервер BLT Hub временно недоступен. Повтори синхронизацию.','BLT Hub is temporarily unavailable. Try syncing again.'),
   limited:t('Слишком много запросов. Подожди немного и повтори.','Too many requests. Wait a moment and try again.'),
   access:t('Сервер отклонил запрос. Попробуй войти снова.','The server rejected the request. Try signing in again.'),
@@ -581,7 +581,7 @@ function display(render=true){
   missing:t('В этой кампании не найден действующий герой с твоим логином Twitch.','No active hero matches your Twitch login in this campaign.'),
   conflict:t('Есть конфликт привязки Twitch. Ведущему нужно проверить владельца героя.','The streamer needs to check conflicting hero ownership.'),
   failed:t('Игра не смогла собрать данные героя.','The game could not collect the hero data.'),
-  timeout:t('Ответ игры не получен. Попробуй ещё раз.','The game did not respond. Please retry.'),
+  timeout:t('Не удалось получить подтверждение вовремя. Проверь результат кнопкой «Повторить загрузку».','Confirmation timed out. Use Retry loading to check the result.'),
   network:t('Нет связи с кабинетом. Попробуй ещё раз.','Cannot reach the hub. Please try again.'),
   stale:t('Данные героя изменились. Синхронизируй его ещё раз.','Your hero changed. Please sync again.'),
   equipped:t('Игра подтвердила оформление героя.','The game confirmed your hero design.'),
@@ -646,7 +646,7 @@ async function readProfile(slot='',quiet=false){
   else display(false);
  }
  try{
-  const next=await sync('read',slot,undefined,true,4500);
+  const next=await sync('read',slot,undefined,true,10000);
   if(stamp!==session||token!==readToken||busy)return;
   reading=false;
   if(needsFirstSync(next,slot)){
@@ -656,7 +656,7 @@ async function readProfile(slot='',quiet=false){
    if(next.data){state=next;state.status='saved';display()}
    return load('sync');
   }
-  if(quiet&&next.updated===state.updated&&next.active===state.active&&next.online===state.online&&next.canPick===state.canPick&&next.status!=='pending'&&JSON.stringify(next.sharing)===JSON.stringify(state.sharing)){
+  if(quiet&&!error&&next.updated===state.updated&&next.active===state.active&&next.online===state.online&&next.canPick===state.canPick&&next.status!=='pending'&&JSON.stringify(next.sharing)===JSON.stringify(state.sharing)){
    received(next);display(false);awaitHost();return
   }
   load('read',slot,next,true);
@@ -705,18 +705,23 @@ async function load(op,chosen='',initial,once=false){
      if(!remaining||!channel)break;
      // A notification only accelerates the read. A dropped broadcast or
      // a disconnected subscription cannot suppress the result check.
-     const notified=await channel.wait(Math.min(remaining,fallbackDelay));
-     if(!notified)fallbackDelay=Math.min(8000,fallbackDelay*2);
+     // A reconnect is not proof of completion. Back off after transport
+     // failures even when a subscription keeps rejoining.
+     const delay=failures?Math.min(4000,500*2**Math.min(3,failures-1)):fallbackDelay;
+     if(failures&&remaining<=delay+250)break;
+     const notified=failures?await new Promise(r=>setTimeout(()=>r(false),delay)):
+       await channel.wait(Math.min(remaining,delay));
+     if(!notified&&!failures)fallbackDelay=Math.min(8000,fallbackDelay*2);
      if(stamp!==session)return;
      const budget=deadline-Date.now();
      if(budget<=0)break;
      try{
-       result=await sync('poll',requestId,again,true,Math.min(7500,budget));
+       result=await sync('poll',requestId,again,true,Math.min(12000,budget));
        failures=0;
      }catch(e){
        if(stamp!==session)return;
-       if(!temporary(e)||e.message==='limited'||failures++>=1||Date.now()+500>=deadline)throw e;
-       again(1);fallbackDelay=800;continue;
+       if(!temporary(e)||e.message==='limited')throw e;
+       again(++failures);continue;
      }
      if(result.status==='pending'&&result.signal!==requestId){error='unconfirmed';return}
      if(stamp!==session)return;
@@ -729,7 +734,8 @@ async function load(op,chosen='',initial,once=false){
      }
    }
    if(stamp!==session)return;
-   if(result.status==='pending'){state.canPick=false;error='timeout';return}
+   if(result.status==='pending'){state.canPick=false;readError=true;error='timeout';return}
+   if(result.status==='timeout')readError=true;
    if((op==='pick'||op==='equip')&&!result.profiles){
     state.canPick=false;
     if(result.status==='offline'){state.online=false;state.status='offline';received({online:false})}
@@ -757,7 +763,8 @@ async function load(op,chosen='',initial,once=false){
    if(stamp!==session)return;
    if(e.message==='expired')onExpiry();
    else{
-     error=['badReply','server','limited','unconfirmed','invalid','access'].includes(e.message)?e.message:'network';
+     error=['badReply','server','limited','unconfirmed','invalid','access','timeout'].includes(e.message)?e.message:'network';
+     if(error==='timeout'||error==='network')readError=true;
      state.canPick=false;
      link='unknown';
    }

@@ -169,18 +169,21 @@ export async function ownerReport(action,options=''){
  if(s!==current)fail('cancelled');
  return reply;
 }
-export function hubCall(action,secret='',slot='',timeout=5500){
+export function hubCall(action,secret='',slot='',timeout=5500,signal){
  return new Promise((resolve,reject)=>{
   const started=performance.now();
   const ws=new WebSocket(BASE.replace('https:','wss:')+'/functions/v1/hub-login');
   let done=false,body='',sent=false;
+  const cancel=()=>end('cancelled');
   const timer=setTimeout(()=>end(sent?'timeout':'connect'),timeout);
+  signal?.addEventListener('abort',cancel,{once:true});
   function end(reason,status){
    if(done)return;
    done=true;clearTimeout(timer);
+   signal?.removeEventListener('abort',cancel);
    ws.onclose=ws.onerror=ws.onmessage=ws.onopen=null;
    try{ws.close()}catch{}
-   trace('Hub '+action+' '+(reason||status)+' '+Math.round(performance.now()-started)+' ms');
+   if(reason!=='cancelled')trace('Hub '+action+' '+(reason||status)+' '+Math.round(performance.now()-started)+' ms'+(sent&&reason?' · '+body.length+' chars':''));
    if(reason)return reject(Error(reason));
    if(status!==200)return reject(Error(status===401||status===403?'expired':status===429?'limited':status>=500?'server':'invalid'));
    try{resolve(JSON.parse(body))}catch{reject(Error('badReply'))}
@@ -304,10 +307,12 @@ export function rememberPanel(value){
 }
 // Reuse the same ticket-scoped RPC and request UUID. The server deduplicates
 // sync:<uuid> and polls. Never replay a collection change through this path.
-async function panelOverHttp(ticket,op,chosen,timeout){
+async function panelOverHttp(ticket,op,chosen,timeout,signal){
  const started=performance.now();
  const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),timeout);
+ const abort=()=>controller.abort();
+ const timer=setTimeout(abort,timeout);
+ signal?.addEventListener('abort',abort,{once:true});
  let status='interrupted';
  try{
    const response=await fetch(BASE+'/rest/v1/rpc/hub_panel',{
@@ -321,17 +326,52 @@ async function panelOverHttp(ticket,op,chosen,timeout){
    if(!result?.status)fail('badReply');
    return result;
  }catch(e){
-   if(controller.signal.aborted){status='timeout';fail('timeout')}
+   if(controller.signal.aborted){status=status===200?'body timeout':'timeout';fail('timeout')}
    if(e instanceof SyntaxError)fail('badReply');
    throw e;
  }finally{
    clearTimeout(timer);
-   trace('HTTPS '+op+' '+status+' '+Math.round(performance.now()-started)+' ms');
+   signal?.removeEventListener('abort',abort);
+   if(!signal?.aborted)trace('HTTPS '+op+' '+status+' '+Math.round(performance.now()-started)+' ms');
  }
+}
+// Only reads may overlap. Give a slow primary time to finish even after
+// starting the alternate transport. Either successful reply closes the other.
+function readPanel(session,op,arg,timeout){
+ return new Promise((resolve,reject)=>{
+   const stop=new AbortController(),start=performance.now();
+   let started=false,failed=0;
+   const timer=setTimeout(alternate,Math.min(1600,timeout/2));
+   function finish(fn,value){
+     if(stop.signal.aborted)return;
+     clearTimeout(timer);
+     stop.abort();
+     fn(value);
+   }
+   function failedRead(e){
+     if(stop.signal.aborted)return;
+     if(!temporary(e)||e.message==='limited'||++failed===2)return finish(reject,e);
+     alternate();
+   }
+   function accept(data){
+     if(!data?.status)return failedRead(Error('badReply'));
+     finish(resolve,data);
+   }
+   function alternate(){
+     if(started||stop.signal.aborted)return;
+     started=true;
+     if(current?.ticket!==session)return finish(reject,Error('cancelled'));
+     const left=Math.floor(timeout-(performance.now()-start));
+     if(left<=0)return finish(reject,Error('timeout'));
+     panelOverHttp(session,op,arg,left,stop.signal).then(accept,failedRead);
+   }
+   hubCall(op,session,arg,timeout,stop.signal).then(accept,failedRead);
+ });
 }
 async function rpc(session,op,chosen='',timeout=7500){
  const arg=chosen||'';
- if(op!=='read'&&op!=='poll'&&op!=='sync')return hubCall(op==='close'?'closeTicket':op,session,arg,timeout);
+ if(op==='read'||op==='poll')return readPanel(session,op,arg,timeout);
+ if(op!=='sync')return hubCall(op==='close'?'closeTicket':op,session,arg,timeout);
  const start=performance.now();
  try{
    return await hubCall(op,session,arg,Math.min(3000,Math.ceil(timeout/2)));
