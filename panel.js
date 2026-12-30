@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release21';
-import {sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release21';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release22';
+import {temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release22';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -291,10 +291,68 @@ function titles(d){
 function empty(text){
  return [node('p','empty',text)];
 }
+const armorIndex=()=>{
+ return fetch('https://blthub-taom.pages.dev/sets.json?v=22',{credentials:'omit',referrerPolicy:'no-referrer'})
+  .then(r=>{if(!r.ok)throw Error();return r.json()});
+};
+function armorItems(d){
+ const f=d?.fitting;
+ if(!f?.earned)return empty(t('Для просмотра обликов синхронизируй героя TAOM с включённой совместимостью экипировки.','Sync your TAOM hero with equipment compatibility enabled.'));
+ const box=node('div','armorSets');
+ box.append(node('p','total',t('Загружаю облики…','Loading looks…')));
+ armorIndex().then(({sets,names,parts})=>{
+   const counts=new Map();
+   for(const s of sets)for(const id of Object.values(s.parts))counts.set(id,(counts.get(id)||0)+1);
+   const slots={HeadArmor:'head',BodyArmor:'body',Cape:'cape',HandArmor:'gloves',LegArmor:'legs'};
+   const labels=t({head:'Шлем',body:'Доспех',cape:'Плечи',gloves:'Перчатки',legs:'Обувь'},
+                  {head:'Head',body:'Body',cape:'Shoulders',gloves:'Hands',legs:'Feet'});
+   const rows=[...new Set(f.earned)].map(id=>{
+     const [kind,family]=parts[id]||[],slot=slots[kind];
+     const worn=!!slot&&f.worn[slot]===id;
+     const ready=!!slot&&/^S[A-F0-9]{10}$/.test(f.codes?.[id]);
+     return {id,name:names[id]||id,slot,worn,ready,family,count:counts.get(id)||0};
+   }).sort((a,b)=>b.ready-a.ready||a.worn-b.worn||a.name.localeCompare(b.name,lang));
+   const summary=node('p','total',t('Открыто','Unlocked')+' · '+rows.length+'   /   '+t('Вне комплектов','Standalone')+' · '+rows.filter(x=>!x.count).length);
+   const q=node('input');q.type='search';q.placeholder=t('Поиск по названию или ID','Search by name or ID');q.setAttribute('aria-label',q.placeholder);
+   const filter=node('select');filter.setAttribute('aria-label',t('Показать облики','Filter looks'));
+   t(['Все открытые','Вне комплектов','Можно заменить','Надето','Пока недоступны'],['All unlocked','Standalone','Available swaps','Equipped','Unavailable']).forEach((label,i)=>filter.add(new Option(label,i)));
+   const list=node('div','tiles'),more=button('',()=>append(),'choose');
+   box.replaceChildren(summary,withKids('div','setFilters',q,filter),list,more);
+   let shown=[],index=0;
+   function append(){
+     for(const r of shown.slice(index,index+18)){
+       const card=node('article','record');
+       const group=r.count?t('В комплектах','In sets')+' · '+r.count:t('Вне комплектов','Standalone');
+       card.append(node('small','',[labels[r.slot],group].filter(Boolean).join(' · ')),node('h3','',r.name));
+       if(r.worn||r.ready){
+         card.append(button(r.worn?t('Надето · посмотреть','Equipped · view'):t('Примерить','Try on'),()=>view(4,{[r.slot]:r.id}),'choose'));
+       }else{
+         const note=!r.slot?t('Отсутствует в 3D-каталоге','Missing from 3D catalog'):
+           r.family==='Dwarf'&&f.race!=='dwarf'?t('Только для гномов','Dwarves only'):
+           r.family==='Human'&&f.race==='dwarf'?t('Не подходит гномам','Does not fit dwarves'):
+           t('Недоступно для текущего героя или экипировки','Unavailable for this hero or equipment');
+         card.append(node('p','note',note));
+       }
+       list.append(card);index++;
+     }
+     more.hidden=index>=shown.length;
+     more.textContent=t('Показать ещё','Load more')+' · '+index+' / '+shown.length;
+   }
+   function refresh(){
+     const text=q.value.trim().toLowerCase();
+     shown=rows.filter(r=>[true,!r.count,r.ready&&!r.worn,r.worn,!r.ready&&!r.worn][+filter.value]&&
+       (r.name+' '+r.id).toLowerCase().includes(text));
+     index=0;list.replaceChildren();append();
+     if(!shown.length)list.append(node('p','total',t('Нет подходящих обликов.','No matching looks.')));
+   }
+   filter.onchange=q.oninput=refresh;refresh();
+ }).catch(()=>box.replaceChildren(node('p','total',t('Не удалось загрузить облики.','Could not load looks.')),button(t('Повторить','Retry'),()=>box.replaceWith(...armorItems(d)),'choose')));
+ return [box];
+}
 function armorSets(d){
  const box=node('div','armorSets'),f=d?.fitting;
  box.append(node('p','total',t('Загружаю комплекты…','Loading outfits…')));
- fetch('https://blthub-taom.pages.dev/sets.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(({sets,names})=>{
+ armorIndex().then(({sets,names})=>{
    const owned=new Set(f?.earned||[]),ready=i=>!!f?.codes?.[i];
    const rows=sets.map(s=>{
      const items=Object.values(s.parts),count=items.filter(i=>owned.has(i)).length;
@@ -358,7 +416,7 @@ function collections(d){
    }
  }
  const groups=t(['Рамки в игре','Кричалки','Титулы','Личный HUD'],['In-game frames','Battle cries','Titles','Personal HUD']);
- if((state.profile||state.active||requestedSlot)==='TAOM'||(!d&&!state.profile&&!state.active&&!requestedSlot)){sections.push(armorSets);groups.push(t('Комплекты брони','Armor sets'))}
+ if((state.profile||state.active||requestedSlot)==='TAOM'||(!d&&!state.profile&&!state.active&&!requestedSlot)){sections.push(armorSets,armorItems);groups.push(t('Комплекты брони','Armor sets'),t('Мои облики','My looks'))}
  if(collection>=sections.length)collection=0;
  groups.forEach((v,i)=>menu.append(button(v,()=>choose(i))));
  choose(collection);
@@ -373,9 +431,13 @@ function character(d){
  records.append(role,battle);
  return [records];
 }
-let fittingRequest;
+let fittingRequest,renderedRoom;
+function roomKey(d){
+ return JSON.stringify([lang,state.profile,state.scope,d?.heroId,d?.hero,d?.fitting]);
+}
 function fittingRoom(d,editing=false,outfit=null){
  const box=node('section','fittingRoom');
+ renderedRoom=roomKey(d);
  const status=node('p','',t('Открываю примерочную…','Opening the fitting room…'));
  status.setAttribute('role','status');
  box.append(status);
@@ -429,15 +491,20 @@ function fittingRoom(d,editing=false,outfit=null){
 }
 function view(openTab,outfit){
  if(openTab===4)page=4;
- fittingRequest?.abort();
- const out=$('#content');out.replaceChildren();
+ const out=$('#content');
+ // Keep the frame connected while a job is pending or the only change
+ // is e.g. gold. Removing and reinserting it resets WebGL and the draft.
+ const keep=!outfit&&page>=4&&out.querySelector('.fittingRoom iframe')&&renderedRoom===roomKey(state.data);
+ if(!keep){fittingRequest?.abort();out.replaceChildren()}
  const d=state.data;
  if(d){
  const heading=withKids('div','identity',node('small','',state.profile+'  /  '+d.role),node('h2','',d.hero),
    node('span','',[d.title,d.clan,d.kingdom].filter(Boolean).join('  ·  ')));
  const right=withKids('div','assets',pair(t('Уровень класса','Class level'),num(d.level)),pair(t('Золото','Gold'),num(d.gold)));
  const banner=withKids('section','hero',heading,right);
- if(state.sharing?.here)dress(banner,state.sharing.banner,d);out.append(banner);
+ if(state.sharing?.here)dress(banner,state.sharing.banner,d);
+ if(keep){out.querySelector('.hero')?.replaceWith(banner);return}
+ out.append(banner);
  }
  const tabs=node('div','tabs');
  const body=node('div','pageBody');
@@ -455,7 +522,8 @@ function view(openTab,outfit){
    page=i;routeValue('tab',i);
    body.classList.toggle('fittingBody',i===4||i===5);
    Array.from(tabs.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===page)));
-   body.replaceChildren(...sections[page](d));
+   body.replaceChildren(...sections[page](state.data));
+   outfit=null;
  };
  labels.forEach((name,i)=>tabs.append(button(name,()=>go(i))));
  out.append(tabs,body);go(page);
@@ -584,7 +652,7 @@ async function load(op,chosen='',initial,once=false){
    phase='retry';retryCount=n;
    display(false);
  };
- busy=true;error='';phase=op==='read'?'loading':'sending';if(!initial)display();
+ busy=true;error='';phase=op==='read'?'loading':'sending';if(!initial)display(page<4);
  try{
    let result=initial??await sync(op,chosen,again,once);
    if(stamp!==session)return;
@@ -595,16 +663,28 @@ async function load(op,chosen='',initial,once=false){
      if(result.active)state.active=result.active;
      if(op==='read'&&result.data?.version===1)state=result;
      channel=watch(result.signal);phase='waiting';
-     display();
+     display(page<4||!$('#content .fittingRoom iframe'));
    }
    const requestId=result.signal;
+   let fallbackDelay=1800,failures=0;
    while(result.status==='pending'){
      const remaining=Math.max(0,deadline-Date.now());
-     if(!remaining||!channel||!await channel.wait(remaining))break;
+     if(!remaining||!channel)break;
+     // A notification only accelerates the read. A dropped broadcast or
+     // a disconnected subscription cannot suppress the result check.
+     const notified=await channel.wait(Math.min(remaining,fallbackDelay));
+     if(!notified)fallbackDelay=Math.min(8000,fallbackDelay*2);
      if(stamp!==session)return;
      const budget=deadline-Date.now();
      if(budget<=0)break;
-     result=await sync('poll',requestId,again,true,Math.min(7500,budget));
+     try{
+       result=await sync('poll',requestId,again,true,Math.min(7500,budget));
+       failures=0;
+     }catch(e){
+       if(stamp!==session)return;
+       if(!temporary(e)||e.message==='limited'||failures++>=1||Date.now()+500>=deadline)throw e;
+       again(1);fallbackDelay=800;continue;
+     }
      if(result.status==='pending'&&result.signal!==requestId){error='unconfirmed';return}
      if(stamp!==session)return;
      received(result);
@@ -653,9 +733,10 @@ async function load(op,chosen='',initial,once=false){
 export function localize(value){lang=value;if(visitor)renderVisit();else display()}
 export function connect(account,expired){
  fittingRequest?.abort();
+ renderedRoom=null;
  ++readToken;reading=false;readError=false;
  ++session;channel?.stop();channel=null;clearDraft();awardView=null;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
- user=account;onExpiry=expired;state={};busy=false;page=initialTab('tab',3,5);collection=initialTab('group',0,4);cooldown=0;error='';
+ user=account;onExpiry=expired;state={};busy=false;page=initialTab('tab',3,5);collection=initialTab('group',0,5);cooldown=0;error='';
  clearInterval(pulse);
  document.body.classList.toggle('signed',!!user);
  root.hidden=!user;

@@ -63,7 +63,7 @@ export function profileURL(login,scope){
  if(/^[a-f0-9]{32}$/.test(scope||''))u.searchParams.set('campaign',scope);
  return u.href
 }
-function temporary(e){
+export function temporary(e){
   return e instanceof TypeError||['TimeoutError','AbortError'].includes(e.name)
     ||['server','badReply','limited','timeout','connect','interrupted'].includes(e.message);
 }
@@ -302,8 +302,44 @@ export function rememberPanel(value){
   sessionStorage.setItem(PRIVATE,JSON.stringify({owner,last:profile,slots,until:Math.min(current.until,Date.now()+1800000)}));
  }catch{}
 }
-function rpc(session,op,chosen='',timeout=7500){
-  return hubCall(op==='close'?'closeTicket':op,session,chosen||'',timeout);
+// A lost status response must never submit another action. This calls the
+// same ticket-scoped RPC as hub-login, with the original job UUID for polls.
+async function statusOverHttp(ticket,op,chosen,timeout){
+ const started=performance.now();
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),timeout);
+ let status='interrupted';
+ try{
+   const response=await fetch(BASE+'/rest/v1/rpc/hub_panel',{
+     method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
+     headers:{apikey:API_KEY,'Content-Type':'application/json'},
+     body:JSON.stringify({ticket,op,chosen}),signal:controller.signal
+   });
+   status=response.status;
+   if(!response.ok)fail(status===429?'limited':status>=500?'server':'access');
+   const result=await response.json();
+   if(!result?.status)fail('badReply');
+   return result;
+ }catch(e){
+   if(controller.signal.aborted){status='timeout';fail('timeout')}
+   if(e instanceof SyntaxError)fail('badReply');
+   throw e;
+ }finally{
+   clearTimeout(timer);
+   trace('HTTPS '+op+' '+status+' '+Math.round(performance.now()-started)+' ms');
+ }
+}
+async function rpc(session,op,chosen='',timeout=7500){
+ const arg=chosen||'';
+ if(op!=='read'&&op!=='poll')return hubCall(op==='close'?'closeTicket':op,session,arg,timeout);
+ const start=performance.now();
+ try{
+   return await hubCall(op,session,arg,Math.min(3000,Math.ceil(timeout/2)));
+ }catch(e){
+   const remaining=Math.floor(timeout-(performance.now()-start));
+   if(!temporary(e)||e.message==='limited'||remaining<200||current?.ticket!==session)throw e;
+   return statusOverHttp(session,op,arg,remaining);
+ }
 }
 export async function sync(op,chosen,notify,once=false,timeout=7500){
   const s=current;
@@ -335,6 +371,7 @@ export async function sync(op,chosen,notify,once=false,timeout=7500){
   if(!valid())fail('cancelled');
   if(data.status==='expired'&&s.device){await renew(s);data=await get(['sync','read','players'].includes(op)?op:'poll',typeof key==='string'?key:'')}
   if(data.status==='expired'||data.status==='closed')fail('expired');
+  if(op==='poll'&&key&&data.status==='done'&&data.request!==key)fail('unconfirmed');
   return data;
 }
 // Twitch returns the bearer in the fragment. During the exchange only, keep
