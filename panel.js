@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release20';
-import {sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release20';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release21';
+import {sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release21';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -291,6 +291,49 @@ function titles(d){
 function empty(text){
  return [node('p','empty',text)];
 }
+function armorSets(d){
+ const box=node('div','armorSets'),f=d?.fitting;
+ box.append(node('p','total',t('Загружаю комплекты…','Loading outfits…')));
+ fetch('https://blthub-taom.pages.dev/sets.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(({sets,names})=>{
+   const owned=new Set(f?.earned||[]),ready=i=>!!f?.codes?.[i];
+   const rows=sets.map(s=>{
+     const items=Object.values(s.parts),count=items.filter(i=>owned.has(i)).length;
+     const can=count===5&&Object.entries(s.parts).every(([k,i])=>ready(i)||f.worn[k]===i);
+     return {...s,items,count,can};
+   }).sort((a,b)=>b.can-a.can||b.count-a.count||a.name.localeCompare(b.name,lang));
+   const summary=node('p','total',f?t('Собрано полностью','Complete')+' · '+rows.filter(s=>s.count===5).length+' / '+rows.length:
+     t('Для личного прогресса синхронизируй героя TAOM.','Sync your TAOM hero for progress.'));
+   const search=node('input');search.type='search';search.placeholder=t('Найти по имени или предмету','Search by name or armor');search.setAttribute('aria-label',search.placeholder);
+   const filter=node('select');filter.setAttribute('aria-label',t('Показать','Show'));
+   t(['Все комплекты','Доступны для примерки','Собраны частично','Воины','Лорды'],['All outfits','Available','In progress','Troops','Lords']).forEach((v,i)=>filter.add(new Option(v,i)));
+   const list=node('div','tiles'),more=button('',()=>append(),'choose');
+   box.replaceChildren(summary,withKids('div','setFilters',search,filter),list,more);
+   let shown=[],index=0;
+   function append(){
+     for(const s of shown.slice(index,index+12)){
+       const card=node('article','record');
+       card.append(node('small','',(s.lord?t('Лорд','Lord'):t('Воин','Troop'))+' · '+s.count+'/5'),node('h3','',s.name));
+       const parts=node('ul');
+       for(const item of s.items)parts.append(node('li',owned.has(item)?'earned':'',(owned.has(item)?'✓ ':'○ ')+names[item]));
+       card.append(parts);
+       if(s.can)card.append(button(t('Примерить комплект','Try on'),()=>view(4,s.parts),'choose'));
+       else if(s.count===5)card.append(node('small','',t('Несовместимо с текущим снаряжением','Not compatible with current gear')));
+       list.append(card);index++;
+     }
+     more.hidden=index>=shown.length;
+     more.textContent=t('Показать ещё','Load more')+' · '+index+' / '+shown.length;
+   }
+   function refresh(){
+     const q=search.value.trim().toLowerCase();
+     shown=rows.filter(s=>[true,s.can,s.count>0&&s.count<5,!s.lord,s.lord][+filter.value]&&
+       (!q||[s.name,...s.items.map(i=>names[i])].some(v=>v.toLowerCase().includes(q))));
+     list.replaceChildren();index=0;append();
+     if(!shown.length)list.append(node('p','total',t('Нет подходящих комплектов.','No outfits found.')));
+   }
+   filter.onchange=search.oninput=refresh;refresh();
+ }).catch(()=>box.replaceChildren(node('p','total',t('Не удалось загрузить комплекты.','Could not load outfits.'))));
+ return [box];
+}
 function collections(d){
  const menu=node('div','subnav'), body=node('div','collectionBody');
  const sections=[skins,hero=>hero?cries(hero):empty(t('Личные кричалки пока не загружены.','No battle cries loaded yet.')),titles,hero=>wardrobe(hero,user,lang,{
@@ -314,7 +357,10 @@ function collections(d){
     body.querySelector('.skinGuide')?.prepend(cta);
    }
  }
- t(['Рамки в игре','Кричалки','Титулы','Личный HUD'],['In-game frames','Battle cries','Titles','Personal HUD']).forEach((v,i)=>menu.append(button(v,()=>choose(i))));
+ const groups=t(['Рамки в игре','Кричалки','Титулы','Личный HUD'],['In-game frames','Battle cries','Titles','Personal HUD']);
+ if((state.profile||state.active||requestedSlot)==='TAOM'||(!d&&!state.profile&&!state.active&&!requestedSlot)){sections.push(armorSets);groups.push(t('Комплекты брони','Armor sets'))}
+ if(collection>=sections.length)collection=0;
+ groups.forEach((v,i)=>menu.append(button(v,()=>choose(i))));
  choose(collection);
  return [menu,body];
 }
@@ -328,13 +374,13 @@ function character(d){
  return [records];
 }
 let fittingRequest;
-function fittingRoom(d){
+function fittingRoom(d,editing=false,outfit=null){
  const box=node('section','fittingRoom');
  const status=node('p','',t('Открываю примерочную…','Opening the fitting room…'));
  status.setAttribute('role','status');
  box.append(status);
- if(!d){
-   status.textContent=t('Синхронизируй героя TAOM с кампанией, чтобы открыть примерочную.','Sync your TAOM hero to open the fitting room.');
+ if(!d||editing&&!d.fitting){
+   status.textContent=t('Когда стример загрузит кампанию TAOM, нажми «Синхронизировать». Сохранённая модель будет доступна и вне игры.','Sync your TAOM hero to open the fitting room.');
    return [box];
  }
  const start=()=>{
@@ -345,10 +391,11 @@ function fittingRoom(d){
    status.textContent=t('Открываю примерочную…','Opening the fitting room…');
    box.replaceChildren(status);
    const frame=node('iframe');
-   frame.title=t('Примерочная TAOM','TAOM fitting room');
+   frame.allow='clipboard-write';
+   frame.title=editing?t('Внешность','Appearance'):t('Примерочная TAOM','TAOM fitting room');
    frame.referrerPolicy='no-referrer';
    frame.allowFullscreen=true;
-   frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads');
+   frame.setAttribute('sandbox','allow-scripts allow-same-origin');
    const fail=()=>{
      if(!box.isConnected||signal.aborted)return;
      controller.abort();
@@ -357,7 +404,7 @@ function fittingRoom(d){
    };
    const timeout=setTimeout(fail,30000);
    signal.addEventListener('abort',()=>clearTimeout(timeout),{once:true});
-   const snapshotRequest=fittingSnapshot(signal).catch(()=>{fail();return null});
+   const snapshotRequest=d.fitting?Promise.resolve(null):fittingSnapshot(signal).catch(()=>{fail();return null});
    let sent=false;
    window.addEventListener('message',async event=>{
      if(sent||event.origin!==origin||event.source!==frame.contentWindow||event.data?.type!=='blt-ready')return;
@@ -366,13 +413,12 @@ function fittingRoom(d){
        const snapshot=await snapshotRequest;
        if(signal.aborted||!box.isConnected)return;
        clearTimeout(timeout);
-       if(!snapshot){
+       if(!snapshot&&!d.fitting){
          status.textContent=t('Для этого героя ещё нет 3D-снимка в текущем экспорте TAOM.','No snapshot for this hero in the current TAOM export.');
          box.replaceChildren(status);return;
        }
-       frame.contentWindow.postMessage({type:'blt-avatar',snapshot},origin);
-       status.textContent=t('Герой и броня на момент экспорта TAOM. Примерка не меняет экипировку в игре.',
-         'Hero and armor at the time of the TAOM export. Previewing does not change in-game equipment.');
+       frame.contentWindow.postMessage({type:'blt-avatar',snapshot,name:d.hero,fitting:d.fitting,editing,outfit},origin);
+       status.remove();
      }catch{fail()}
    },{signal});
    frame.src=origin+'/';
@@ -381,7 +427,8 @@ function fittingRoom(d){
  start();
  return [box];
 }
-function view(){
+function view(openTab,outfit){
+ if(openTab===4)page=4;
  fittingRequest?.abort();
  const out=$('#content');out.replaceChildren();
  const d=state.data;
@@ -396,16 +443,17 @@ function view(){
  const body=node('div','pageBody');
  const sections=[character,hero=>hero?describe(hero):empty(t('Статистика пока не загружена.','No statistics loaded yet.')),hero=>hero?awards(hero):empty(t('Достижения пока не загружены.','No achievements loaded yet.')),collections];
  const labels=t(['Персонаж','Статистика','Достижения','Коллекции'],['Character','Statistics','Achievements','Collections']);
- if((state.profile||state.active)==='TAOM'||(!d&&!state.profile&&!state.active)){
+ if((state.profile||state.active||requestedSlot)==='TAOM'||(!d&&!state.profile&&!state.active&&!requestedSlot)){
    labels.push(t('Примерочная','Fitting room'));
-   sections.push(fittingRoom);
+   labels.push(t('Внешность','Appearance'));
+   sections.push(hero=>fittingRoom(hero,false,outfit),hero=>fittingRoom(hero,true));
  }
  if(page>=sections.length)page=3;
  const go=i=>{
    if(page===i&&body.querySelector('.fittingRoom'))return;
    fittingRequest?.abort();
    page=i;routeValue('tab',i);
-   body.classList.toggle('fittingBody',i===4);
+   body.classList.toggle('fittingBody',i===4||i===5);
    Array.from(tabs.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===page)));
    body.replaceChildren(...sections[page](d));
  };
@@ -607,7 +655,7 @@ export function connect(account,expired){
  fittingRequest?.abort();
  ++readToken;reading=false;readError=false;
  ++session;channel?.stop();channel=null;clearDraft();awardView=null;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
- user=account;onExpiry=expired;state={};busy=false;page=initialTab('tab',3,4);collection=initialTab('group',0);cooldown=0;error='';
+ user=account;onExpiry=expired;state={};busy=false;page=initialTab('tab',3,5);collection=initialTab('group',0,4);cooldown=0;error='';
  clearInterval(pulse);
  document.body.classList.toggle('signed',!!user);
  root.hidden=!user;
