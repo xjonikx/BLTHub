@@ -220,12 +220,14 @@ async function device(action,secret){
   if(e.message!=='connect')throw e;
   data=await hubCall(action,secret,'',3500)
  }
- if(action!=='close'&&(!/^[a-f0-9]{64}$/.test(data.session)||!/^[a-f0-9]{64}$/.test(data.device)||!data.login||!data.ttl))fail('badReply');
+ if(action!=='close'&&(!/^[a-f0-9]{64}$/.test(data.session)||!/^[a-f0-9]{64}$/.test(data.device)||!data.login||!/^[1-9][0-9]{0,23}$/.test(data.uid)||!data.ttl))fail('badReply');
  return data;
 }
 function grant(s,data){
+ if(s.account.uid&&s.account.uid!==data.uid)throw Error('expired');
  s.device=data.device;s.expires=data.expires;s.ticket=data.session;
  s.until=Date.now()+Math.min(data.ttl,3600)*1000;
+ s.account.uid=data.uid;
  s.account.login=data.login;
  persist(s);
 }
@@ -276,7 +278,7 @@ export function restore(expire){
 }
 export function reconcile(){
  const s=stored();
- if(current&&s&&current.device===s.device&&current.account.login===s.account.login){
+ if(current&&s&&current.device===s.device&&current.account.uid===s.account.uid&&current.account.login===s.account.login){
   if(s.until>current.until){Object.assign(current,s);schedule(current)}
   return;
  }
@@ -297,7 +299,7 @@ export function discardPrivate(){
 export function cachedPanel(slot){
  try{
   const v=JSON.parse(sessionStorage.getItem(PRIVATE));
-  if(!current||!v||v.owner!==current.account.login||v.until<=Date.now()||current.until<=Date.now())return;
+  if(!current||!v||!current.account.uid||v.viewer!==current.account.uid||v.until<=Date.now()||current.until<=Date.now())return;
   const snapshot=v.slots[slot||v.last];
   if(snapshot?.data?.version===1)return {...snapshot,status:'archive',online:false,canPick:false,sameWorld:false};
  }catch{}
@@ -306,11 +308,12 @@ export function rememberPanel(value){
  if(!current||!value.profile||value.data?.version!==1||!value.updated||value.status==='pending')return;
  try{
   const old=JSON.parse(sessionStorage.getItem(PRIVATE));
-  const owner=current.account.login;
-  const slots=old?.owner===owner&&old.until>Date.now()?old.slots:{};
+  const viewer=current.account.uid;
+  if(!viewer)return;
+  const slots=old?.viewer===viewer&&old.until>Date.now()?old.slots:{};
   const {data,profile,profiles,updated,sharing,scope}=value;
   slots[profile]={data,profile,profiles,updated,sharing,scope};
-  sessionStorage.setItem(PRIVATE,JSON.stringify({owner,last:profile,slots,until:Math.min(current.until,Date.now()+1800000)}));
+  sessionStorage.setItem(PRIVATE,JSON.stringify({viewer,last:profile,slots,until:Math.min(current.until,Date.now()+1800000)}));
  }catch{}
 }
 // Reuse the same ticket-scoped RPC and request UUID. The server deduplicates
@@ -497,7 +500,7 @@ export async function finish(expire){
   const sent=Date.now();
   const data=await device('create',token);
   const received=Date.now();
-  const account={name:data.display||data.login,login:data.login,photo:data.photo};
+  const account={uid:data.uid,name:data.display||data.login,login:data.login,photo:data.photo};
   const s={account,expire};
   discardPrivate();grant(s,data);current=s;schedule(s);
   measured={s,start:pending.time,back:pending.back,sent,received};

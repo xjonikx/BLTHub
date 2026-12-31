@@ -1,5 +1,5 @@
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release28';
-import {tracePanel,temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release28';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release29';
+import {tracePanel,temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release29';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -244,7 +244,7 @@ function skins(d){
  if(!preview&&!state.canPick){
    result.push(node('p','catalogNote',state.online===false
      ?t('Сейчас доступен просмотр. Смена рамки доступна при подключённой кампании.','Preview only. Campaign connection required to change frames.')
-     :t('Для смены рамки требуется подтверждение героя из активной кампании.','The active campaign must confirm the hero before changing frames.')));
+     :t('Смена рамки доступна для подтверждённого героя активной кампании.','The active campaign must confirm the hero before changing frames.')));
  }
  for(let i=0;i<6;i++){
    const bit=1<<i,locked=!available(i),selected=i===picked,applying=busy&&pickId===i;
@@ -450,8 +450,8 @@ function fittingRoom(d,editing=false,outfit=null){
  const status=node('p','',t('Открываю примерочную…','Opening the fitting room…'));
  status.setAttribute('role','status');
  box.append(status);
- if(!d||editing&&!d.fitting){
-   status.textContent=t('Модель появится после получения данных героя из кампании TAOM. Сохранённая модель доступна и вне игры.','The model will be available after receiving the TAOM hero data.');
+ if(!d||!d.fitting&&(editing||state.ownerVerified===false)){
+   status.textContent=t('В сохранённом профиле нет внешности. Она появится после выгрузки подтверждённого героя из TAOM.','The model will be available after receiving the TAOM hero data.');
    return [box];
  }
  const start=()=>{
@@ -573,13 +573,13 @@ function display(render=true){
   unconfirmed:t('Получен ответ на другой запрос. Обнови данные героя.','Another request was answered. Refresh the hero data.'),
   saved:'',readFailed:t('Не удалось загрузить данные с сайта. Вход сохранён.','Profile unavailable. You are still signed in.'),
   offline:!state.data?t('Ждём подключения кампании. Герой загрузится автоматически.','Waiting for the campaign. Your hero will load automatically.'):t('Игра сейчас не на связи. Обновить данные можно, когда загружена кампания и включён BLT Hub.','Game offline. Sync is available when a campaign is running with BLT Hub enabled.'),
-  ready:t('Кампания подключена. Нажми «Синхронизировать», чтобы загрузить героя.','Campaign connected. Click Sync to load your hero.'),
+  ready:state.data?'':t('Кампания подключена. Нажми «Синхронизировать», чтобы загрузить героя.','Campaign connected. Click Sync to load your hero.'),
   done:t('Показаны данные последней синхронизации.','Showing the last synced data.'),
   loading:t('Загружаем данные кабинета…','Loading your profile…'),
   sending:t('Отправляем запрос…','Sending request…'),
   invalid:t('Игра прислала данные в неизвестном формате. Обнови страницу.','Unsupported game data. Reload the page.'),
   missing:t('В этой кампании не найден действующий герой с твоим логином Twitch.','No active hero matches your Twitch login in this campaign.'),
-  conflict:t('Есть конфликт привязки Twitch. Ведущему нужно проверить владельца героя.','The streamer needs to check conflicting hero ownership.'),
+  conflict:t('Ведущему нужно проверить привязку Twitch в разделе «Зрители».','The streamer needs to check conflicting hero ownership.'),
   failed:t('Игра не смогла собрать данные героя.','The game could not collect the hero data.'),
   timeout:t('Не удалось получить подтверждение вовремя. Проверь результат кнопкой «Повторить загрузку».','Confirmation timed out. Use Retry loading to check the result.'),
   network:t('Нет связи с кабинетом. Попробуй ещё раз.','Cannot reach the hub. Please try again.'),
@@ -603,6 +603,9 @@ function display(render=true){
  if(state.data&&!busy&&!['saved','archive'].includes(notice)){
    if(current&&!state.sameWorld)notes.push(messages.old);
    else if(!current||error||['missing','conflict','failed','timeout','stale','denied','changed'].includes(notice))notes.push(messages.archive);
+ }
+ if(state.data&&state.online&&state.sameWorld&&state.ownerVerified===false&&!busy&&!error&&notice!=='conflict'){
+   notes.push(t('Сохранённый профиль доступен. Для изменений ведущему нужно подтвердить Twitch-аккаунт в разделе «Зрители».','Saved profile available. The streamer must link your Twitch account in Viewers before changes.'));
  }
  const noticeBox=$('#notice');
  noticeBox.dataset.kind=busy?'busy':['success','applied','equipped'].includes(notice)?'ok':['ready','done','saved','archive','loading'].includes(notice)?'info':'warning';
@@ -633,7 +636,7 @@ function awaitHost(){
 }
 function needsFirstSync(reply,slot){
  return reply.status==='ready'&&reply.online&&reply.active&&(!slot||slot===reply.active)&&
-   (!reply.data||!reply.sameWorld||reply.canPick===false)&&!reply.cooldown;
+   (!reply.data||!reply.sameWorld||reply.loginChanged===true)&&!reply.cooldown;
 }
 async function readProfile(slot='',quiet=false){
  if(!user||busy||quiet&&reading)return;
@@ -651,12 +654,11 @@ async function readProfile(slot='',quiet=false){
   reading=false;
   if(needsFirstSync(next,slot)){
    received(next);
-   // The roster may already have populated a private snapshot. Show it
-   // while the game confirms the owner for the current campaign run.
+   // Keep the last snapshot visible while a missing or renamed profile is refreshed.
    if(next.data){state=next;state.status='saved';display()}
    return load('sync');
   }
-  if(quiet&&!error&&next.updated===state.updated&&next.active===state.active&&next.online===state.online&&next.canPick===state.canPick&&next.status!=='pending'&&JSON.stringify(next.sharing)===JSON.stringify(state.sharing)){
+  if(quiet&&!error&&next.updated===state.updated&&next.active===state.active&&next.online===state.online&&next.canPick===state.canPick&&next.ownerVerified===state.ownerVerified&&next.sameWorld===state.sameWorld&&next.loginChanged===state.loginChanged&&next.status!=='pending'&&JSON.stringify(next.sharing)===JSON.stringify(state.sharing)){
    received(next);display(false);awaitHost();return
   }
   load('read',slot,next,true);
