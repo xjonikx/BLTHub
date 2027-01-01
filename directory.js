@@ -1,4 +1,5 @@
 import {sync,hubCall,profileURL} from './auth.js?v=release29';
+import {renderCatalog} from './classes.js?v=classes1';
 import {soon} from './guide.js?v=release19a';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){
@@ -141,6 +142,7 @@ export async function directory(tab,lang,title,expire,fresh=false){
  head.append(el('h2','',title));
  page.append(head,body);host.replaceChildren(page);
  $('.library a[href$="='+tab+'"]')?.setAttribute('aria-current','page');
+ if(tab==='classes')return renderCatalog(body,lang);
  if(tab==='players')return roster(body,token,t,expire);
  if(tab!=='leaders'){body.append(el('p','empty',soon[lang]));return}
  body.textContent=t('Загрузка…','Loading…');

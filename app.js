@@ -1,4 +1,4 @@
-import {connect,localize,visit,refreshView} from './panel.js?v=release29';
+import {connect,localize,visit,refreshView} from './panel.js?v=classes1';
 import * as auth from './auth.js?v=release29';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
@@ -51,7 +51,7 @@ function setting(key,value) {
   } catch { return null; }
 }
 let lang = setting('lang') || (navigator.language.startsWith('ru')?'ru':'en');
-import {directory,population,invalidate} from './directory.js?v=release29';
+import {directory,population,invalidate} from './directory.js?v=classes1';
 const search=new URLSearchParams(auth.requestedSearch());
 const legacy=location.pathname.match(/^\/BLTHub\/@([a-z0-9_]{1,25})\/?$/i);
 const route=legacy?.[1]||(/^[a-z0-9_]{1,25}$/i.test(search.get('profile')||'')?search.get('profile'):null);

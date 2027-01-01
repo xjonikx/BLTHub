@@ -1,3 +1,4 @@
+import {characterClasses} from './classes.js?v=classes1';
 import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release29';
 import {tracePanel,temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release29';
 const $=q=>document.querySelector(q);
@@ -438,7 +439,7 @@ function character(d){
  role.append(node('h3','',t('Персонаж','Character')),pair(t('Класс','Class'),d.role||'—'),pair(t('Титул','Title'),d.title||'—'),pair(t('Клан','Clan'),d.clan||'—'),pair(t('Королевство','Kingdom'),d.kingdom||'—'));
  battle.append(node('h3','',t('Боевой путь','Campaign')),pair(t('Сражения','Battles'),num(d.stats.Battles??0)),pair(t('Победы в турнирах','Tournament wins'),num(d.stats.TotalTournamentFinalWins??0)),pair(t('Свита в строю','Active retinue'),num(d.retinue)),pair(t('В резерве','In reserve'),num(d.reserve)));
  records.append(role,battle);
- return [records];
+ return [records,characterClasses(d,lang)];
 }
 let fittingRequest,renderedRoom;
 function roomKey(d){
