@@ -293,7 +293,7 @@ function empty(text){
  return [node('p','empty',text)];
 }
 const armorIndex=()=>{
- return fetch('https://blthub-taom.pages.dev/sets.json?v=22',{credentials:'omit',referrerPolicy:'no-referrer'})
+ return fetch('https://blthub-taom.pages.dev/sets.json?v=gift1',{credentials:'omit',referrerPolicy:'no-referrer'})
   .then(r=>{if(!r.ok)throw Error();return r.json()});
 };
 const unearnedWornLabel=()=>t('Надето, облик не получен','Equipped, appearance not unlocked');
@@ -305,6 +305,7 @@ function armorItems(d){
  armorIndex().then(({sets,names,parts})=>{
    const counts=new Map();
    for(const s of sets)for(const id of Object.values(s.parts))counts.set(id,(counts.get(id)||0)+1);
+   for(const s of f.personal||[])for(const id of Object.values(s.parts))counts.set(id,(counts.get(id)||0)+1);
    const slots={HeadArmor:'head',BodyArmor:'body',Cape:'cape',HandArmor:'gloves',LegArmor:'legs'};
    const labels=t({head:'Шлем',body:'Доспех',cape:'Плечи',gloves:'Перчатки',legs:'Обувь'},
                   {head:'Head',body:'Body',cape:'Shoulders',gloves:'Hands',legs:'Feet'});
@@ -402,6 +403,32 @@ function armorSets(d){
  }).catch(()=>box.replaceChildren(node('p','total',t('Не удалось загрузить комплекты.','Could not load outfits.'))));
  return [box];
 }
+function personalArmor(d){
+ const f=d.fitting,slots=['head','body','cape','gloves','legs'];
+ const list=node('div','tiles'),earned=new Set(f.earned);
+ for(const set of f.personal){
+   const card=node('article','record'),ids=slots.map(k=>set.parts[k]);
+   if(!ids.every(id=>earned.has(id)))continue;
+   const codes=ids.map(id=>f.codes?.[id]);
+   const ready=set.compatible&&codes.every(code=>/^S[A-F0-9]{10}$/.test(code));
+   card.append(node('small','',t('Персональная награда','Personal reward')+' · 5/5'),
+     node('h3','',t(set.name,set.english||set.name)),node('p','',t('Меняет только внешний вид.','Appearance only.')));
+   if(ready){
+     const cmd='!скин '+codes.join('-'),field=node('input');
+     field.readOnly=true;field.value=cmd;field.hidden=true;field.setAttribute('aria-label',t('Команда','Command'));
+     const copy=button(t('Скопировать !скин','Copy !скин'),async()=>{
+       try{await navigator.clipboard.writeText(cmd);copy.textContent=t('Скопировано','Copied')}
+       catch{field.hidden=false;field.focus();field.select()}
+     },'choose');
+     card.append(button(t('Примерить комплект','Try on'),()=>view(4,set.parts),'choose'),copy,field);
+   }else card.append(node('p','note',set.compatible?
+    t('Для полного комплекта нужны пять совместимых предметов. Отдельные части доступны в разделе «Мои облики».','Equip five compatible items for the full set. Check My looks for individual pieces.'):
+    t('Облик сохранён, но сейчас несовместим с персонажем.','Saved, but incompatible with your current character.')));
+   list.append(card);
+ }
+ return [list];
+}
+
 function collections(d){
  const menu=node('div','subnav'), body=node('div','collectionBody');
  const sections=[skins,hero=>hero?cries(hero):empty(t('Личные кричалки пока не загружены.','No battle cries loaded yet.')),titles,hero=>wardrobe(hero,user,lang,{
@@ -427,6 +454,7 @@ function collections(d){
  }
  const groups=t(['Рамки в игре','Кричалки','Титулы','Личный HUD'],['In-game frames','Battle cries','Titles','Personal HUD']);
  if((state.profile||state.active||requestedSlot)==='TAOM'||(!d&&!state.profile&&!state.active&&!requestedSlot)){sections.push(armorSets,armorItems);groups.push(t('Комплекты брони','Armor sets'),t('Мои облики','My looks'))}
+ if(sections.length===6&&d?.fitting?.personal?.length){sections.push(personalArmor);groups.push(t('Персональные награды','Personal rewards'))}
  if(collection>=sections.length)collection=0;
  groups.forEach((v,i)=>menu.append(button(v,()=>choose(i))));
  choose(collection);
@@ -493,7 +521,7 @@ function fittingRoom(d,editing=false,outfit=null){
        status.remove();
      }catch{fail()}
    },{signal});
-   frame.src=origin+'/';
+   frame.src=origin+'/?v=gift1';
    box.append(frame);
  };
  start();
@@ -781,7 +809,7 @@ export function connect(account,expired){
  clearTimeout(discoveryTimer);renderedRoom=null;
  ++readToken;reading=false;readError=false;
  ++session;channel?.stop();channel=null;clearDraft();awardView=null;clearTimeout(seenTimer);link='unknown';pickId=null;lastPick=null;
- user=account;onExpiry=expired;state={};busy=false;page=initialTab('tab',3,5);collection=initialTab('group',0,5);cooldown=0;error='';
+ user=account;onExpiry=expired;state={};busy=false;page=initialTab('tab',3,5);collection=initialTab('group',0,6);cooldown=0;error='';
  clearInterval(pulse);
  document.body.classList.toggle('signed',!!user);
  root.hidden=!user;
