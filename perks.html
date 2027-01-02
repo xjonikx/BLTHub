@@ -7,7 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="assets/crest.svg">
 <script type="module">
 import {completeView,saved} from './auth.js?v=calculator1';
-import {words,nav,bindDialogs} from './navigation.js?v=hub5';
+import {words,nav,bindDialogs} from './navigation.js?v=hub6';
 const language=()=>document.documentElement.lang;
 function paint(){
  const labels=words[language()];
@@ -160,7 +160,7 @@ summary{font:13px var(--ui);color:var(--dim);cursor:pointer}details input{margin
 }
 
 .perkTop>.crest{object-fit:contain;flex:none}
-</style><link rel="stylesheet" href="/BLTHub/navigation.css?v=hub5"></head>
+</style><link rel="stylesheet" href="/BLTHub/navigation.css?v=hub6"></head>
 <body>
 <div class="world" aria-hidden="true"><img class="scene" alt="" src="assets/march.png"></div>
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -219,7 +219,7 @@ summary{font:13px var(--ui);color:var(--dim);cursor:pointer}details input{margin
 </div><details><summary data-t="alias"></summary><input id="alias" maxlength="32" autocomplete="off"></details>
 <div class="commandBox">
 <div class="eyebrow" data-t="command"></div><code id="command"></code>
-<p id="warning" role="alert" hidden></p><button class="gold" id="copy" data-t="copy"></button>
+<p id="warning" role="alert" hidden></p><button class="gold" id="copyCommand" data-t="copy"></button>
 <p role="status" id="status"></p></div>
 <div class="rule"></div><button class="sub" id="reset" data-t="reset"></button>
 <div id="danger" hidden><button id="all" data-t="all"></button>
@@ -333,7 +333,7 @@ function render(){
  $('inputLabel').textContent=t(replacing?'importBase':'import');
  $('import').placeholder=skill.tiers.map((x,i)=>x.choices.length===1?0:i%2+1).join('');
  $('clear').textContent=t(replacing?'restore':'clear');
- $('copy').onclick=copy; list();tiers();update()
+ $('copyCommand').onclick=copy; list();tiers();update()
 }
 function list(){
  const q=$('search').value.toLowerCase().trim(),box=$('skills');box.replaceChildren();
@@ -436,14 +436,14 @@ function update(){
  }
  $('command').textContent=cmd||'—';
  $('command').hidden=!cmd;
- $('copy').disabled=!cmd;
+ $('copyCommand').disabled=!cmd;
  $('warning').hidden=!blocked&&!mismatch&&!badLink&&!invalid;
  $('warning').textContent=blocked?t('unknown'):mismatch?t('mismatch'):badLink||invalid?t('bad'):'';
  $('jump').hidden=!cmd;positionJump();
 
 }
 async function copy(){
- if(pendingImport()||$('copy').disabled)return;
+ if(pendingImport()||$('copyCommand').disabled)return;
  try{await navigator.clipboard.writeText($('command').textContent);$('status').textContent=t('ok')}
  catch{const range=document.createRange();range.selectNodeContents($('command'));getSelection().removeAllRanges();getSelection().addRange(range);$('status').textContent=t('manual')}
 }
@@ -452,10 +452,10 @@ $('skillSelect').onchange=()=>{
  if(next){$('search').value='';choose(next)}
 };
 const jump=$('jump');
-function positionJump(){jump.classList.toggle('below',$('copy').getBoundingClientRect().bottom<0)}
+function positionJump(){jump.classList.toggle('below',$('copyCommand').getBoundingClientRect().bottom<0)}
 addEventListener('scroll',positionJump,{passive:true});
 addEventListener('resize',positionJump);
-$('jump').onclick=()=>$('copy').scrollIntoView({block:'center'});
+$('jump').onclick=()=>$('copyCommand').scrollIntoView({block:'center'});
 $('import').oninput=()=>{$('import').removeAttribute('aria-invalid');update()};
 $('load').onclick=()=>{
  const v=$('import').value.trim();

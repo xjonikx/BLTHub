@@ -1,5 +1,5 @@
-import {characterClasses} from './classes.js?v=hub5';
-import {perksLink} from './navigation.js?v=hub5';
+import {characterClasses} from './classes.js?v=hub6';
+import {perksLink} from './navigation.js?v=hub6';
 let squadPlanner;
 import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=calculator1';
 import {tracePanel,temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=calculator1';

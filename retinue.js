@@ -34,7 +34,7 @@ export function squadPlanner(d,identity,{node,withKids,button,t,num}){
   const start=async()=>{
    box.replaceChildren(node('p','note',t('Загружаю каталог TAOM…','Loading TAOM troops…')));
    try{
-    const [{rosterBook,rosterPage},{loadBook,icon}]=await Promise.all([import('./roster.js?v=hub5'),import('./catalog.js?v=hub5')]);
+    const [{rosterBook,rosterPage},{loadBook,icon}]=await Promise.all([import('./roster.js?v=hub6'),import('./catalog.js?v=hub6')]);
     const [troops,items]=await Promise.all([loadBook('troops','taom'),loadBook('items','taom')]);
     const units=await rosterBook(troops,d.squadPlan.book.terms);
     box.replaceChildren(rosterPage(d,identity,units,items,{node,withKids,button,t,num,commandRow,icon}));

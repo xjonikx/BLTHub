@@ -1,6 +1,6 @@
-import {perksLink} from './navigation.js?v=hub5';
+import {perksLink} from './navigation.js?v=hub6';
 import {sync,hubCall,profileURL} from './auth.js?v=calculator1';
-import {renderCatalog} from './classes.js?v=hub5';
+import {renderCatalog} from './classes.js?v=hub6';
 import {soon} from './guide.js?v=release19a';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){
@@ -143,7 +143,7 @@ export async function directory(tab,lang,title,expire,fresh=false){
  head.append(el('h2','',title));
  page.append(head,body);host.replaceChildren(page);
  if(tab==='troops'||tab==='items'){
-  try{const atlas=await import('./catalog.js?v=hub5');if(token===run)await atlas.renderAtlas(body,tab,lang)}
+  try{const atlas=await import('./catalog.js?v=hub6');if(token===run)await atlas.renderAtlas(body,tab,lang)}
   catch{body.textContent=t('Не удалось загрузить каталог.','Catalog unavailable.')}
   return;
  }

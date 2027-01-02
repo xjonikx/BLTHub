@@ -123,7 +123,7 @@ function details(entry,book,tr,row,active=false,world=book.profile){
     inv.append(el('div','bkRow',el('span','',(labels[slot]||slot)+(hidden?t(' · скрыт',' · hidden'):'')),cell));
     if(row.visuals?.[slot])slots.push([cell,row.visuals[slot]]);
    }
-   if(slots.length)import('./catalog.js?v=hub5').then(m=>m.equipIcons(inv,world,slots)).catch(()=>{});
+   if(slots.length)import('./catalog.js?v=hub6').then(m=>m.equipIcons(inv,world,slots)).catch(()=>{});
    if(Object.values(row.items||{}).some(v=>v.endsWith(' ✦')))inv.append(el('small','',t('✦ Особый предмет','✦ Custom item')));
    root.append(inv);
   }

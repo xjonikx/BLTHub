@@ -42,7 +42,7 @@ export const words = {
   }
 };
 
-const release='hub5';
+const release='hub6';
 export function hubLink(page){
  const q=new URLSearchParams();
  if(page)q.set('page',page);
