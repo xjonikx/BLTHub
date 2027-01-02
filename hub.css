@@ -311,3 +311,75 @@ footer{flex-wrap:wrap;gap:12px}
 .fittingRoom{container-type:inline-size}
 @container (max-width:780px){.fittingRoom iframe{height:1150px}}
 @media(max-width:650px){#dashboard .tabs button:nth-child(n+5){grid-column:auto}.fittingRoom p{padding:10px 14px;font-size:13px}}
+
+.statGrid .retinueReport{grid-column:1/-1;min-width:0}
+.retinueReport summary{cursor:pointer;color:var(--gold,#efcc90);font-weight:600;line-height:1.55}
+.retinueReport .squadScroll{overflow-x:auto}
+.retinueReport .squadStats{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.retinueReport .squadStats :is(td,th){text-align:right;padding:.55rem .6rem;border-bottom:1px solid #8797a52e;white-space:nowrap}
+.retinueReport .squadStats th:first-child{text-align:left;white-space:normal;min-width:8rem}
+.retinueReport .squadStats tbody th{font-weight:400}
+@media(max-width:600px){.retinueReport .squadStats :is(td,th){font-size:.82rem;padding:.45rem .32rem}}
+.squadPlanner{margin:16px 0;min-width:0}
+.squadPlanner summary{cursor:pointer;color:var(--gold);line-height:1.55}
+.squadPlanner>summary{font:normal 21px/1.5 var(--serif)}
+.squadModes,.squadTotal,.squadCommand,.squadRole,.squadCount{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.squadModes{margin:15px 0 10px}
+.squadPlanner button{padding:9px 14px;min-height:42px;border:1px solid #53616a;border-radius:4px}
+.squadPlanner button[aria-pressed=true],.squadCommand button{background:#e8bc7815;color:var(--gold);border-color:#e8bc7877}
+.squadPlanner button:disabled{opacity:.42;cursor:default}
+.squadTotal,.squadRole,.squadCommand{justify-content:space-between}
+.squadTotal{margin:14px 0 9px;color:var(--ivory)}
+.squadTotal button{font-size:14px;border:0;color:#bdcbd3}
+.squadRoles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:8px}
+.squadRole,.squadCommand{padding:8px 12px;border-radius:5px;background:#0d171e}
+.squadCount{gap:4px}
+.squadCount button{font-size:20px;line-height:1;width:42px;padding:0}
+.squadCount input{font:600 16px system-ui;color:var(--ivory);background:transparent;text-align:center;border:1px solid #53616a;border-radius:4px;width:54px;height:42px;appearance:textfield}
+.squadCount input::-webkit-inner-spin-button,.squadCount input::-webkit-outer-spin-button{appearance:none;margin:0}
+.squadCommands:not(:empty),.squadTools{margin-top:16px}
+.squadCommand{margin:6px 0}
+.squadCommand code{user-select:all;overflow-wrap:anywhere;font-size:15px;color:var(--ivory)}
+@media(max-width:520px){.squadPlanner{padding:14px}.squadCommand button{width:100%}.squadModes button{flex:1}.squadTotal button{padding:0}.squadRole{padding:7px}.squadRole span{font-size:14px}}
+
+.squadLive{background:linear-gradient(145deg,#192831,#111b22 70%);border-color:#e8bc7838}
+.squadLive .squadModes button{flex:1;font-variant-numeric:tabular-nums}
+.squadLive .squadBody>h3{margin:21px 0 6px}
+.squadLive .squadRoles{margin-top:12px}
+.squadLive .squadCount output{min-width:34px;text-align:center;color:var(--ivory);font-variant-numeric:tabular-nums}
+.squadMembers{display:grid;gap:5px;margin:12px 0}
+.squadMember,.squadOffer{min-width:0;background:#0d171e;border:1px solid #8e9da52b;border-radius:6px;overflow:hidden}
+.squadMember summary,.squadPreview summary{padding:10px 12px;color:#eddfc7;font-size:15px}
+.squadMember[open],.squadOffer:focus-within{border-color:#e8bc7882}
+.squadOffer .squadRole{border-radius:0;padding:8px 12px 2px}
+.squadOffer .note,.squadMember .note{padding:0 12px}
+.squadPreview summary{font-size:14px;color:#efc888}
+.squadPreview>[hidden]{display:none}
+.squadPreview>button{margin:0 12px 10px;max-width:calc(100% - 24px)}
+.squadIndividual label{display:flex;align-items:center;gap:8px;padding:4px 12px 10px}
+.squadIndividual small{color:var(--gold);font-variant-numeric:tabular-nums}
+.squadReview{margin:12px 0;padding:12px 16px;border-left:3px solid var(--gold);background:#101a22}
+.squadReview b{color:var(--gold)}
+.squadReview ul{margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.squadIndividual select{min-width:0;width:100%;padding:10px 6px;font-size:16px;background:#17242d;color:var(--ivory);border:1px solid #48565b;border-radius:4px}
+.squadPath{display:flex;align-items:stretch;gap:14px;overflow-x:auto;padding:6px 12px 12px;scroll-snap-type:x proximity}
+.squadLive .squadStep{position:relative;display:grid;align-content:space-between;gap:6px;text-align:left;flex:0 0 155px;scroll-snap-align:center;padding:11px 12px;border-radius:5px;border:1px solid #48565b;background:#17242d;font-size:14px}
+.squadStep+.squadStep:before{content:'›';position:absolute;left:-12px;top:calc(50% - 13px);font-size:20px;color:var(--gold)}
+.squadStep small,.squadStep b{color:var(--gold);font-variant-numeric:tabular-nums}
+.squadTree{padding:8px;min-width:0}
+.squadTree .squadStep{width:100%;display:grid;grid-template-columns:1fr auto;align-items:center;overflow-wrap:anywhere;gap:3px 8px}
+.squadTree .squadStep small{grid-column:1/-1}
+.squadTree .squadStep b{font-size:.87em}
+.squadTree .squadStep[data-route=true]{border-left:3px solid var(--gold);background:#e8bc7810}
+.squadTree .squadStep[aria-pressed=true]{border-color:var(--gold);background:#e8bc7825}
+.squadChildren:not(:empty){border-left:1px solid #e8bc7860;margin-left:6px;padding-left:9px}
+.squadBranch{position:relative;padding-top:6px}
+.squadChildren>.squadBranch:before{content:'';position:absolute;left:-9px;top:29px;width:9px;border-top:1px solid #e8bc7860}
+@media(max-width:520px){.squadChildren:not(:empty){margin-left:2px;padding-left:6px}.squadTree .squadStep{grid-template-columns:minmax(0,1fr);padding:9px}.squadChildren>.squadBranch:before{left:-6px;width:6px}}
+.squadBill{display:flex;align-items:baseline;gap:9px 18px;flex-wrap:wrap;font-size:14px;color:#d4dfe3;font-variant-numeric:tabular-nums;border-top:1px solid #e8bc7838;margin:18px 0 12px;padding-top:16px}
+.squadBill strong{font:20px var(--serif);color:var(--ivory)}
+.squadBill b{color:var(--gold);font-size:16px}
+.squadLive .squadCommand code{min-width:0;flex:1 1 200px;line-height:1.55}
+.squadLive>button{margin:6px 0;font-size:14px}
+.squadAlert{color:#ffd2aa;font-size:14px}
+@media(max-width:520px){.squadLive .squadModes button{min-width:125px;padding:8px 5px;font-size:14px}.squadBill strong{width:100%}.squadLive .squadStep{flex-basis:132px}}

@@ -1,4 +1,4 @@
-import {connect,localize,visit,refreshView} from './panel.js?v=gift1';
+import {connect,localize,visit,refreshView} from './panel.js?v=retinue-branches3';
 import * as auth from './auth.js?v=release29';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);

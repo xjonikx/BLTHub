@@ -1,4 +1,5 @@
 import {characterClasses} from './classes.js?v=classes1';
+import {squadPlanner} from './retinue.js?v=retinue-branches3';
 import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release29';
 import {tracePanel,temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release29';
 const $=q=>document.querySelector(q);
@@ -48,6 +49,188 @@ const stats={
  TotalSlingKills:['Пращи','Slings'],TotalThrowAxeKills:['Метательные топоры','Throwing axes'],
  TotalThrowKnifeKills:['Метательные ножи','Throwing knives'],TotalJavelinKills:['Дротики','Javelins']
 };
+const baseKeys=Object.keys(stats);
+const squadStats={
+ "Hired": [
+  "Нанято",
+  "Hired"
+ ],
+ "Elite": [
+  "Нанято элиты",
+  "Elite hired"
+ ],
+ "Upgraded": [
+  "Улучшено",
+  "Promotions"
+ ],
+ "Dismissed": [
+  "Уволено",
+  "Dismissals"
+ ],
+ "HireGold": [
+  "Золото на найм",
+  "Recruitment cost"
+ ],
+ "UpgradeGold": [
+  "Золото на улучшения",
+  "Promotion cost"
+ ],
+ "Gold": [
+  "Заработано золота",
+  "Gold earned"
+ ],
+ "XP": [
+  "Опыт владельцу",
+  "Owner XP"
+ ],
+ "Kills": [
+  "Выведено противников",
+  "Enemy takedowns"
+ ],
+ "Heroes": [
+  "Из них героев",
+  "Hero takedowns"
+ ],
+ "Damage": [
+  "Нанесено урона",
+  "Damage dealt"
+ ],
+ "Received": [
+  "Получено урона",
+  "Damage taken"
+ ],
+ "Lost": [
+  "Погибло навсегда",
+  "Permanent losses"
+ ],
+ "Wounded": [
+  "Ранено",
+  "Wounded"
+ ],
+ "Battles": [
+  "Сражения",
+  "Battles"
+ ],
+ "Sieges": [
+  "Из них осад",
+  "Siege battles"
+ ],
+ "Survived": [
+  "Бои без выбываний",
+  "Battles without casualties"
+ ],
+ "BestKills": [
+  "Рекорд за бой по противникам",
+  "Best battle takedowns"
+ ],
+ "BattleDeaths":["Убито в бою","Killed in battle"],
+ "Routed":["Отступило","Routed"],
+ "Standing":["Осталось в строю за все бои","Standing across all battles"],
+ "Healed":["Восстановлено здоровья","HP restored"],
+ "BestDamage": [
+  "Рекорд урона за бой",
+  "Best battle damage"
+ ]
+};
+const battleStats={
+ "Deployed": [
+  "Бойцов вышло в бой",
+  "Fighters deployed"
+ ],
+ "Wins": [
+  "Побед",
+  "Victories"
+ ],
+ "Defeats": [
+  "Поражений",
+  "Defeats"
+ ],
+ "Unresolved": [
+  "Боёв без итогового решения",
+  "Battles without a result"
+ ],
+ "WinsIntact": [
+  "Побед без выбываний",
+  "Wins with everyone standing"
+ ],
+ "WinsNoLoss": [
+  "Побед без безвозвратных потерь",
+  "Wins without permanent losses"
+ ],
+ "EnemyDeaths": [
+  "Противников убито",
+  "Enemies killed"
+ ],
+ "EnemyWounded": [
+  "Противников оглушено",
+  "Enemies knocked unconscious"
+ ]
+};
+const orderStats={
+ "OrdersIssued": [
+  "Заданий выдано бойцам",
+  "Individual assignments issued"
+ ],
+ "OrdersConfirmed": [
+  "Заданий с подтверждённым результатом",
+  "Assignments with observed results"
+ ],
+ "WeaponChanges": [
+  "Смен оружия по приказу",
+  "Weapon switches on order"
+ ],
+ "Mounted": [
+  "Посадок по приказу",
+  "Mounts on order"
+ ],
+ "Dismounted": [
+  "Спешиваний по приказу",
+  "Dismounts on order"
+ ],
+ "Interceptions": [
+  "Перехватов с уроном при защите",
+  "Guard interceptions with damage"
+ ],
+ "BannerBattles": [
+  "Боёв с измеренным эффектом личного знамени",
+  "Battles with a measured personal banner effect"
+ ]
+};
+Object.assign(squadStats,battleStats,orderStats);
+const squadGroups={Retinue:['Вся свита','All troops'],FieldRetinue:['Полевая','Field'],SiegeRetinue:['Осадная','Siege']};
+for(const [prefix,title] of Object.entries(squadGroups)){
+ for(const [suffix,labels] of Object.entries(squadStats))
+  stats[prefix+suffix]=labels.map((v,i)=>title[i]+' · '+v);
+}
+function retinueReport(d){
+ const card=withKids('details','record retinueReport',
+  node('summary','',t('Свита','Retinue')+' · '+t('Полевая','Field')+' '+num(d.retinue??0)+' · '+t('Осадная','Siege')+' '+num(d.reserve??0)));
+ if(typeof d.siegeEnabled!=='boolean'){
+  card.append(node('p','note',t('Статистика свиты появится после обновления снимка кампании.','Squad statistics will appear after the campaign snapshot updates.')));
+  return card;
+ }
+ card.append(node('p','note',d.siegeEnabled?
+   t('В осадах участвует отдельный состав.','The dedicated squad serves in sieges.'):
+   t('Полевая свита участвует в осадах пешком.','The field squad fights on foot in sieges.')));
+ if(d.retinueStatsVersion>=3)card.append(node('p','note',t(
+  'Приказ пяти бойцам даёт пять заданий. В защите учитывается удар по цели рядом с командиром. Один результат на бойца за приказ.',
+  'An order to five fighters gives five assignments. Guard requires a hit on the target near the leader. Each assignment counts once.')));
+ const table=node('table','squadStats');
+ const header=withKids('tr','',node('th','',t('С начала учёта','Since tracking began')));
+ Object.values(squadGroups).forEach(label=>header.append(node('th','',t(...label))));
+ table.append(withKids('thead','',header));
+ const body=node('tbody');
+ for(const [key,labels] of Object.entries(squadStats)){
+  if(!(d.retinueStatsVersion>=3) && Object.hasOwn(orderStats,key))continue;
+  if(!(d.retinueStatsVersion>=2) && Object.hasOwn(battleStats,key))continue;
+  const row=withKids('tr','',node('th','',t(...labels)));
+  for(const prefix of Object.keys(squadGroups))row.append(node('td','',num(d.stats?.[prefix+key]??0)));
+  body.append(row);
+ }
+ table.append(body);
+ card.append(withKids('div','squadScroll',table));
+ return card;
+}
 function skin(id){
  if(id==null||id<0)return t('По настройкам ведущего','Streamer settings');
  return t(['Золото','Лёд','Угли','Нефрит','Аметист','Янтарь','Случайно'],
@@ -64,7 +247,7 @@ function describe(d,personal=true){
   keys.forEach(k=>box.append(pair(t(...stats[k]),num(d.stats[k]??0))));
   groups.append(box);
  };
- const keys=Object.keys(stats);
+ const keys=baseKeys;
  table(t('Кампания','Campaign'),['Battles','Summons','Attacks','ConsecutiveSummons','ConsecutiveAttacks']);
  table(t('Победы в бою','Combat victories'),['TotalKills',...keys.slice(7,11)]);
  table(t('Потери','Losses'),['TotalDeaths',...keys.slice(11,15)]);
@@ -72,7 +255,7 @@ function describe(d,personal=true){
  table(t('Ближний бой','Melee'),keys.slice(18,28));
  table(t('Дальний бой','Ranged'),keys.slice(28));
  if(personal){
-   groups.append(withKids('section','record',node('h3','',t('Свита','Retinue')),pair(t('В строю','Active'),num(d.retinue)),pair(t('Резерв','Reserve'),num(d.reserve))));
+   groups.append(retinueReport(d));
    const support=withKids('section','record',node('h3','',t('Донаты','Donations')));
    if(d.support){
     const money=d.support.kopecks;
@@ -465,9 +648,15 @@ function character(d){
  const records=node('div','tiles');
  const role=node('section','record'),battle=node('section','record');
  role.append(node('h3','',t('Персонаж','Character')),pair(t('Класс','Class'),d.role||'—'),pair(t('Титул','Title'),d.title||'—'),pair(t('Клан','Clan'),d.clan||'—'),pair(t('Королевство','Kingdom'),d.kingdom||'—'));
- battle.append(node('h3','',t('Боевой путь','Campaign')),pair(t('Сражения','Battles'),num(d.stats.Battles??0)),pair(t('Победы в турнирах','Tournament wins'),num(d.stats.TotalTournamentFinalWins??0)),pair(t('Свита в строю','Active retinue'),num(d.retinue)),pair(t('В резерве','In reserve'),num(d.reserve)));
+ battle.append(node('h3','',t('Боевой путь','Campaign')),pair(t('Сражения','Battles'),num(d.stats.Battles??0)),pair(t('Победы в турнирах','Tournament wins'),num(d.stats.TotalTournamentFinalWins??0)),pair(t('Полевая свита','Field squad'),num(d.retinue)),pair(t('Осадная свита','Siege squad'),num(d.reserve)));
  records.append(role,battle);
- return [records,characterClasses(d,lang)];
+ const parts=[records];
+ if(state.profile==='TAOM'&&user?.uid&&d.heroId&&typeof d.siegeEnabled==='boolean'
+    &&Number.isInteger(d.retinue)&&Number.isInteger(d.reserve)){
+  parts.push(squadPlanner(d,[user.uid,state.profile,state.scope,d.heroId],{node,withKids,button,t,num}));
+ }
+ parts.push(characterClasses(d,lang));
+ return parts;
 }
 let fittingRequest,renderedRoom;
 function roomKey(d){
@@ -864,7 +1053,7 @@ function renderVisit(){
    [t('Персонаж','Character'),()=>{
      const [summary]=describe(d,false);
      const overview=node('div','statGrid overview');
-     const best=Object.keys(stats).slice(18).filter(k=>d.stats[k]>0).sort((a,b)=>d.stats[b]-d.stats[a]);
+     const best=baseKeys.slice(18).filter(k=>d.stats[k]>0).sort((a,b)=>d.stats[b]-d.stats[a]);
      const records=[
        [t('Боевой путь','Campaign'),['Summons','Attacks','TotalViewerKills']],
        [t('Турниры','Tournaments'),['TotalTournamentRoundWins','TotalTournamentRoundLosses','TotalTournamentFinalWins']],
