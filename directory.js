@@ -1,5 +1,6 @@
+import {perksLink} from './navigation.js?v=hub5';
 import {sync,hubCall,profileURL} from './auth.js?v=calculator1';
-import {renderCatalog} from './classes.js?v=taom4';
+import {renderCatalog} from './classes.js?v=hub5';
 import {soon} from './guide.js?v=release19a';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){
@@ -36,7 +37,7 @@ function rankings(fresh=false){
 export async function population(){
  const box=$('.population'),previous=cached('population',86400000)||cached('board',86400000);
  const show=(info,old=false)=>{
-  if(info?.slot)$('#perks').href='perks.html?lang='+document.documentElement.lang+'&mod='+encodeURIComponent(info.slot.toLowerCase());
+  if(info?.slot)perksLink(document.documentElement.lang,info.slot);
   box.querySelector('b').textContent=info?Number(info.count).toLocaleString(document.documentElement.lang):'…';
   box.title=old?(document.documentElement.lang==='ru'?'Последние полученные данные':'Last known count'):'';
   box.hidden=false
@@ -141,9 +142,8 @@ export async function directory(tab,lang,title,expire,fresh=false){
  const page=el('div','pageBody libraryPage'),head=el('div','lookHead'),body=el('div','book');
  head.append(el('h2','',title));
  page.append(head,body);host.replaceChildren(page);
- $('.library a[href$="='+tab+'"]')?.setAttribute('aria-current','page');
  if(tab==='troops'||tab==='items'){
-  try{const atlas=await import('./catalog.js?v=taom4');if(token===run)await atlas.renderAtlas(body,tab,lang)}
+  try{const atlas=await import('./catalog.js?v=hub5');if(token===run)await atlas.renderAtlas(body,tab,lang)}
   catch{body.textContent=t('Не удалось загрузить каталог.','Catalog unavailable.')}
   return;
  }

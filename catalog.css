@@ -29,5 +29,4 @@
 .atlasLink:hover{text-decoration:underline}
 .atlasLink .atlasIcon{width:60px;height:60px;background:#18282d;border:1px solid #b8a47a55;border-radius:5px}
 .bkInventory .atlasLink{justify-content:end}
-@media(min-width:741px){.library{flex-wrap:wrap;column-gap:clamp(12px,1.3vw,26px);row-gap:0}header{height:auto;min-height:85px}}
 @media(max-width:740px){.atlasCard summary{grid-template-columns:68px 1fr 10px;gap:10px}.atlasBar input[type=search]{flex:1 0 100%;order:-1}.atlasBar select{font-size:14px;flex-basis:125px}.atlasStats{font-size:12px}.bkInventory .atlasLink{flex-wrap:wrap}}

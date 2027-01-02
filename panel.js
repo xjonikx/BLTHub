@@ -1,5 +1,6 @@
-import {characterClasses} from './classes.js?v=taom4';
-import {squadPlanner} from './retinue.js?v=taom4';
+import {characterClasses} from './classes.js?v=hub5';
+import {perksLink} from './navigation.js?v=hub5';
+let squadPlanner;
 import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=calculator1';
 import {tracePanel,temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=calculator1';
 const $=q=>document.querySelector(q);
@@ -779,7 +780,7 @@ function display(render=true){
  if(!user)return;
  const details=$('#syncInfo');
  const current=state.online;
- if(state.profile||state.active)document.querySelector('#perks').href='perks.html?lang='+lang+'&mod='+encodeURIComponent((state.profile||state.active).toLowerCase());
+ if(state.profile||state.active)perksLink(lang,state.profile||state.active);
  const uncertain=phase==='retry'&&busy||['network','server','access','badReply','limited','timeout'].includes(error);
  const status=uncertain?t('Связь не подтверждена','Connection unconfirmed'):
   link==='offline'||link==='unknown'?t(state.data?'Сохранённый профиль':'Личный кабинет',state.data?'Saved profile':'Dashboard'):
@@ -1003,8 +1004,9 @@ async function load(op,chosen='',initial,once=false){
  }finally{if(stamp===session){channel?.stop();channel=null;busy=false;pickId=null;display();tracePanel(op,correlation,error||state.status,started);awaitHost()}}
 }
 export function localize(value){lang=value;if(visitor)renderVisit();else display()}
-export function connect(account,expired,openCalculator=false){
- calculator=openCalculator;
+export function connect(account,expired,planner=null){
+ squadPlanner=planner;
+ calculator=typeof planner==='function';
  fittingRequest?.abort();
  clearTimeout(discoveryTimer);renderedRoom=null;
  ++readToken;reading=false;readError=false;
