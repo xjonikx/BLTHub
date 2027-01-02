@@ -342,44 +342,127 @@ footer{flex-wrap:wrap;gap:12px}
 .squadCommand code{user-select:all;overflow-wrap:anywhere;font-size:15px;color:var(--ivory)}
 @media(max-width:520px){.squadPlanner{padding:14px}.squadCommand button{width:100%}.squadModes button{flex:1}.squadTotal button{padding:0}.squadRole{padding:7px}.squadRole span{font-size:14px}}
 
-.squadLive{background:linear-gradient(145deg,#192831,#111b22 70%);border-color:#e8bc7838}
-.squadLive .squadModes button{flex:1;font-variant-numeric:tabular-nums}
-.squadLive .squadBody>h3{margin:21px 0 6px}
-.squadLive .squadRoles{margin-top:12px}
-.squadLive .squadCount output{min-width:34px;text-align:center;color:var(--ivory);font-variant-numeric:tabular-nums}
-.squadMembers{display:grid;gap:5px;margin:12px 0}
-.squadMember,.squadOffer{min-width:0;background:#0d171e;border:1px solid #8e9da52b;border-radius:6px;overflow:hidden}
-.squadMember summary,.squadPreview summary{padding:10px 12px;color:#eddfc7;font-size:15px}
-.squadMember[open],.squadOffer:focus-within{border-color:#e8bc7882}
-.squadOffer .squadRole{border-radius:0;padding:8px 12px 2px}
-.squadOffer .note,.squadMember .note{padding:0 12px}
-.squadPreview summary{font-size:14px;color:#efc888}
-.squadPreview>[hidden]{display:none}
-.squadPreview>button{margin:0 12px 10px;max-width:calc(100% - 24px)}
-.squadIndividual label{display:flex;align-items:center;gap:8px;padding:4px 12px 10px}
-.squadIndividual small{color:var(--gold);font-variant-numeric:tabular-nums}
-.squadReview{margin:12px 0;padding:12px 16px;border-left:3px solid var(--gold);background:#101a22}
-.squadReview b{color:var(--gold)}
-.squadReview ul{margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
-.squadIndividual select{min-width:0;width:100%;padding:10px 6px;font-size:16px;background:#17242d;color:var(--ivory);border:1px solid #48565b;border-radius:4px}
-.squadPath{display:flex;align-items:stretch;gap:14px;overflow-x:auto;padding:6px 12px 12px;scroll-snap-type:x proximity}
-.squadLive .squadStep{position:relative;display:grid;align-content:space-between;gap:6px;text-align:left;flex:0 0 155px;scroll-snap-align:center;padding:11px 12px;border-radius:5px;border:1px solid #48565b;background:#17242d;font-size:14px}
-.squadStep+.squadStep:before{content:'›';position:absolute;left:-12px;top:calc(50% - 13px);font-size:20px;color:var(--gold)}
-.squadStep small,.squadStep b{color:var(--gold);font-variant-numeric:tabular-nums}
-.squadTree{padding:8px;min-width:0}
-.squadTree .squadStep{width:100%;display:grid;grid-template-columns:1fr auto;align-items:center;overflow-wrap:anywhere;gap:3px 8px}
-.squadTree .squadStep small{grid-column:1/-1}
-.squadTree .squadStep b{font-size:.87em}
-.squadTree .squadStep[data-route=true]{border-left:3px solid var(--gold);background:#e8bc7810}
-.squadTree .squadStep[aria-pressed=true]{border-color:var(--gold);background:#e8bc7825}
-.squadChildren:not(:empty){border-left:1px solid #e8bc7860;margin-left:6px;padding-left:9px}
-.squadBranch{position:relative;padding-top:6px}
-.squadChildren>.squadBranch:before{content:'';position:absolute;left:-9px;top:29px;width:9px;border-top:1px solid #e8bc7860}
-@media(max-width:520px){.squadChildren:not(:empty){margin-left:2px;padding-left:6px}.squadTree .squadStep{grid-template-columns:minmax(0,1fr);padding:9px}.squadChildren>.squadBranch:before{left:-6px;width:6px}}
-.squadBill{display:flex;align-items:baseline;gap:9px 18px;flex-wrap:wrap;font-size:14px;color:#d4dfe3;font-variant-numeric:tabular-nums;border-top:1px solid #e8bc7838;margin:18px 0 12px;padding-top:16px}
-.squadBill strong{font:20px var(--serif);color:var(--ivory)}
-.squadBill b{color:var(--gold);font-size:16px}
-.squadLive .squadCommand code{min-width:0;flex:1 1 200px;line-height:1.55}
-.squadLive>button{margin:6px 0;font-size:14px}
-.squadAlert{color:#ffd2aa;font-size:14px}
-@media(max-width:520px){.squadLive .squadModes button{min-width:125px;padding:8px 5px;font-size:14px}.squadBill strong{width:100%}.squadLive .squadStep{flex-basis:132px}}
+
+/* Standalone calculator. Keep totals visible next to the active branch. */
+.retinuePage.signed main{width:min(1450px,94vw)}
+.retinuePage .intro h1{font-size:clamp(26px,3vw,40px);line-height:1.2;letter-spacing:.015em}
+.retinuePage #dashboard{overflow:visible;background:none;box-shadow:none;border:0}
+.retinuePage .syncLine{padding:10px 0;border-block:1px solid #c9ab715e}
+.retinueCalculator{padding:12px 0}
+.squadIdentity,.squadEyebrow{font:600 11px/1.5 "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:1.6px;color:var(--gold);overflow-wrap:anywhere}
+.squadIdentity{margin:0 0 12px}
+.squadLive{
+ --line:#c9ab715e;--dim:#b3c5c4;
+ display:grid;grid-template-columns:clamp(264px,22vw,330px) minmax(0,1fr) clamp(266px,21vw,305px);
+ grid-template-areas:"checkout tasks squads" "checkout branch roster";
+ grid-template-rows:auto 1fr;gap:14px clamp(14px,1.6vw,28px);align-items:start;
+ overflow-wrap:anywhere;margin:0;padding:0;font:15px/1.45 "Segoe UI",sans-serif
+}
+.squadLive>*{min-width:0}
+.squadLive>.squadModes{grid-area:squads}
+.squadLive>.squadTasks{grid-area:tasks}
+.squadNav{grid-area:roster}
+.squadBody{grid-area:branch}
+.squadCheckout{grid-area:checkout;position:sticky;top:14px}
+.squadNav,.squadCheckout{background:linear-gradient(145deg,#172529,#131b1d);border:1px solid var(--line);padding:16px}
+.squadLive h3{margin:4px 0 12px;font:normal clamp(23px,2vw,32px)/1.15 var(--serif);color:var(--ivory)}
+.squadLive h4{font-weight:500;margin:18px 0 6px}
+.squadLive button{border:1px solid var(--line);border-radius:2px;min-width:0;overflow-wrap:anywhere;padding:9px 10px;color:var(--ivory)}
+.squadLive button:disabled{cursor:default;opacity:.56}
+.squadLive button:is(:hover,[aria-pressed=true]):not(:disabled){background:#805d383d;border-color:#e3c484;color:#ffdc91}
+.squadLive button:focus-visible{outline:2px solid #ffe1a3;outline-offset:1px}
+.squadLive .squadModes{display:flex;margin:0;gap:0;background:#101b1d}
+.squadLive .squadModes button{flex:1 1 0;padding:8px 4px;min-height:48px;font:normal 16px/1.35 var(--serif);font-variant-numeric:tabular-nums}
+.squadLive .squadModes:not(.squadTasks) button{font:14px/1.35 "Segoe UI",sans-serif}
+.squadLive .note,.squadAlert{font:14px/1.45 "Segoe UI",sans-serif;color:var(--dim);margin:8px 0 14px}
+.squadLive .note:empty,.squadShortcuts:empty{display:none}
+.squadLive .squadAlert,.squadAlert{color:#ffd2aa}
+.squadNav>.note:first-child{margin-top:0}
+.squadLive .squadRoles,.squadMembers{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.squadLive .squadRole{background:none;padding:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px}
+.squadLive .squadPick{padding:9px 6px;text-align:left;border-color:transparent;font-size:14px}
+.squadLive .squadCount{gap:0}
+.squadLive .squadCount button{width:34px;padding:0;font-size:19px}
+.squadLive output{width:32px;text-align:center;font-variant-numeric:tabular-nums}
+.squadLive .squadShortcuts button,.squadCheckout>button{width:100%;margin-top:10px;font-size:14px}
+.squadLive .squadStep{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;text-align:left;gap:3px 8px;min-width:0;width:100%;background:linear-gradient(145deg,#203438,#162327);padding:13px;border:1px solid var(--line);font:18px/1.2 var(--serif)}
+.squadLive .squadStep:disabled{opacity:.79}
+.squadStep small,.squadStep b{color:var(--gold);font:600 13px "Segoe UI",sans-serif}
+.squadStep small{grid-column:1/-1}
+.squadStep[data-route=true]{border-left:3px solid var(--gold)}
+.squadLive .squadStep[aria-pressed=true]{border-color:#e3c484;background:#805d383d}
+.squadPath,.squadTree{display:grid;gap:8px}
+.squadChildren:not(:empty){border-left:1px solid var(--line);margin-left:10px;padding-left:14px}
+.squadBranch{position:relative;padding-top:8px}
+.squadChildren>.squadBranch:before{content:'';position:absolute;left:-14px;top:42px;width:14px;border-top:1px solid var(--line)}
+.squadPreview>button{margin:12px 0}
+.squadIndividual label{display:flex;align-items:center;gap:8px;padding:6px 0}
+.squadIndividual small{color:var(--gold)}
+.squadIndividual select{min-width:0;width:100%;padding:10px 6px;font-size:16px;background:#17242d;color:var(--ivory);border:1px solid var(--line)}
+.squadBill{font-variant-numeric:tabular-nums}
+.squadPrice{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:7px 0;color:var(--dim);font-size:14px}
+.squadPrice b{color:var(--ivory);font-weight:500}
+.squadDue{border-top:1px solid var(--line);padding-top:12px;font:21px var(--serif)}
+.squadDue b{color:var(--gold)}
+.squadReview ul{list-style:none;padding:0;margin:12px 0;font-size:14px}
+.squadReview li{padding:6px 0;border-top:1px solid #c9ab7126}
+.squadLive .squadCommand{display:grid;gap:8px;grid-template-columns:minmax(0,1fr);border-radius:0}
+.squadLive .squadCommand code{font:13px/1.5 Consolas,monospace;overflow-wrap:anywhere;color:#c4d2d3}
+.squadLive .squadCommand button{font-weight:600;background:#efc888;color:#231708;border-color:#efc888}
+.squadLive .squadCommand button:hover:not(:disabled){background:#ffdfa3;color:#231708}
+@media(max-width:1040px){
+ .squadLive{grid-template-columns:minmax(0,1fr) 272px;grid-template-areas:"tasks squads" "branch roster" "branch checkout";grid-template-rows:auto auto 1fr}
+ .squadCheckout{position:static}
+}
+@media(max-width:740px){
+ .squadLive{grid-template-columns:minmax(0,1fr);grid-template-areas:"squads" "tasks" "roster" "branch" "checkout";grid-template-rows:auto;gap:10px}
+ .squadNav,.squadCheckout{padding:12px}
+ .squadLive .squadModes button{font-size:14px}
+ .squadLive .squadStep{font-size:16px;padding:10px}
+ .squadChildren:not(:empty){margin-left:3px;padding-left:7px}
+ .squadChildren>.squadBranch:before{left:-7px;width:7px}
+ .squadLive .squadCount button{width:42px}
+ .squadMembers{max-height:225px;overflow:auto}
+}
+@media(max-width:740px){.library a[data-text=retinue],.library a[data-text=perks]{white-space:normal;line-height:1.3}}
+
+/* TAOM troop directory and plan */
+.exactRoster .unitSearch,.unitFilters select{
+ width:100%;min-width:0;height:41px;border-radius:3px;background:#101b1d;
+ border:1px solid var(--line);color:var(--ivory);padding:6px 9px;font:14px "Segoe UI",sans-serif
+}
+.unitFilters,.unitGear{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:9px 0}
+.unitList{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;max-height:52vh;overflow:auto;scrollbar-color:#826c45 #111d20}
+.exactRoster .unitList .squadPick{padding:10px;border-bottom:1px solid #c9ab7126}
+.unitList small{display:block;color:var(--dim);margin-top:4px;font:13px "Segoe UI",sans-serif}
+.exactRoster .unavailable{opacity:.63;filter:grayscale(1)}
+.unitGear{grid-template-columns:repeat(auto-fit,minmax(min(88px,100%),1fr))}
+.unitGear>div{display:grid;place-items:center;min-height:44px;background:linear-gradient(145deg,#22363c,#142326);border:1px solid var(--line)}
+.unitGear .atlasIcon{width:100%;height:auto;max-height:88px;object-fit:contain}
+.unitSkills{font-size:14px;color:var(--dim);line-height:1.75}
+.unitBuy,.unitLine{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.unitBuy{margin:18px 0}
+.unitBuy output{text-align:center}
+.unitBuy button{min-width:44px}
+.exactRoster .unitBuy .unitPrimary{background:#e8c17d;color:#181308;font-weight:600;flex:1}
+.unitLine{justify-content:space-between;font-size:14px;padding:6px 0;border-bottom:1px solid #c9ab7126}
+.unitLine span{flex:1;min-width:0}
+.unitLine button{padding:6px;min-width:36px}
+.exactRoster .squadCheckout{max-height:calc(100vh - 28px);overflow:auto}
+@media(max-width:1040px){.exactRoster .squadCheckout{max-height:none;overflow:visible}}
+@media(max-width:740px){.unitList{max-height:235px}.unitFilters select,.exactRoster .unitSearch{font-size:16px}.unitGear{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.unitGear span{display:block;width:100%;font-size:11px;line-height:1.35;color:var(--dim);padding:4px;text-align:center;overflow-wrap:anywhere}
+.exactRoster .unitGear>div{grid-template-rows:66px 1fr;align-items:start;min-width:0;overflow:hidden}
+.exactRoster .unitGear .atlasIcon{width:min(100%,140px);height:auto;aspect-ratio:256/120;align-self:center;display:block}
+.exactRoster .unitGear span{align-self:start;padding:3px 6px 8px}
+.exactRoster .squadBody{background:#0b141bd9;border:1px solid #caac7340;padding:clamp(12px,1.3vw,22px)}
+.hubLibrary.signed .world:after{background:linear-gradient(180deg,#07111970,#071119ad 380px,#080f15cc 900px)}
+.hubLibrary .libraryPage{background:#0c171ede}
+@media(min-width:741px) and (max-width:1550px){
+ header{height:auto;flex-wrap:wrap;gap:8px;padding-top:12px}
+ header .library{order:3;flex:0 0 100%;justify-content:center;column-gap:clamp(12px,1.6vw,24px)}
+}
+@media(max-width:740px){.exactRoster .unitGear>div{grid-template-rows:48px 1fr}.exactRoster .unitGear .atlasIcon{max-width:102px}}
+.exactRoster .squadMember{min-width:0}
+
+.unitGear .atlasIcon,.atlasPortrait .atlasIcon{transform:var(--item-center,none)}

@@ -1,6 +1,6 @@
 // Public, versioned class definitions and the private campaign snapshot meet only by class GUID.
 const books=new Map();
-const profiles={taom:'TAOM',native:'Native',rot:'ROT',p2:'P2',p3:'P3'};
+const profiles={taom:'TAOM',native:'Native',rot:'ROT',swsc:'SW: SC',p2:'P2',p3:'P3'};
 const words={
  Infantry:'Пехота|Infantry',Skirmisher:'Застрельщики|Skirmishers',HorseArcher:'Конные стрелки|Mounted archers',Ranged:'Стрелки|Ranged',Cavalry:'Кавалерия|Cavalry',
  OneHandedSword:'Одноручный меч|One-handed sword',TwoHandedSword:'Двуручный меч|Greatsword',TwoHandedGlaive:'Глефа|Glaive',OneHandedMace:'Булава|Mace',OneHandedAxe:'Одноручный топор|Axe',TwoHandedAxe:'Двуручный топор|Great axe',OneHandedLance:'Копьё|Lance',Bow:'Лук|Bow',Arrows:'Стрелы|Arrows',Crossbow:'Арбалет|Crossbow',Bolts:'Болты|Bolts',ThrowingJavelins:'Дротики|Javelins',Shield:'Щит|Shield',Stone:'Камни|Stones',None:'Пусто|Empty',
@@ -104,7 +104,7 @@ function command(entry,tr){
  });
  return el('div','bkCommand',code,b);
 }
-function details(entry,book,tr,row,active=false){
+function details(entry,book,tr,row,active=false,world=book.profile){
  const {t,txt,label}=tr;
  const root=el('div','bkDetails');
  const hero=el('div','bkHero',art(entry,true),el('div','bkBio',el('small','bkEyebrow',label(entry.formation)+(active?t('  ·  Активен','  ·  Active'):'')),el('h2','',txt(entry.name)),el('p','',txt(entry.description)),active?null:command(entry,tr)));
@@ -116,13 +116,28 @@ function details(entry,book,tr,row,active=false){
   if(row.tier!=null){
    const inv=el('details','bkInventory',el('summary','',t('Боевой комплект','Battle loadout')+' · '+row.tier+'/6'));
    const labels=t(['Оружие 1','Оружие 2','Оружие 3','Оружие 4','Знамя','Голова','Корпус','Обувь','Перчатки','Плечи','Маунт','Сбруя'],['Weapon 1','Weapon 2','Weapon 3','Weapon 4','Banner','Head','Body','Legs','Gloves','Shoulders','Mount','Harness']);
-   for(const [slot,name] of Object.entries(row.items||{}))inv.append(el('div','bkRow',el('span','',labels[slot]||slot),el('b','',name)));
+   const slots=[];
+   for(const [slot,name] of Object.entries(row.items||{})){
+    const cell=el('b','',name);
+    const hidden=slot==='5'&&row.hiddenHelmet;
+    inv.append(el('div','bkRow',el('span','',(labels[slot]||slot)+(hidden?t(' · скрыт',' · hidden'):'')),cell));
+    if(row.visuals?.[slot])slots.push([cell,row.visuals[slot]]);
+   }
+   if(slots.length)import('./catalog.js?v=taom4').then(m=>m.equipIcons(inv,world,slots)).catch(()=>{});
    if(Object.values(row.items||{}).some(v=>v.endsWith(' ✦')))inv.append(el('small','',t('✦ Особый предмет','✦ Custom item')));
    root.append(inv);
   }
  }
  const slots=el('div','bkSlots');
- entry.slots.forEach((s,i)=>slots.append(el('div',s==='None'?'bkFaint':'',icon(s),el('div','',el('small','',t('Слот ','Slot ')+(i+1)),el('b','',label(s))))));
+ entry.slots.forEach((s,i)=>{
+  const name=el('b','',label(s));
+  if(s!=='None' && typeof previewArt==='undefined' && !['p2','p3'].includes(world)){
+   const a=el('a','atlasLink',label(s));
+   a.href='/BLTHub/?'+new URLSearchParams({page:'items',world,slot:s});
+   name.replaceChildren(a);
+  }
+  slots.append(el('div',s==='None'?'bkFaint':'',icon(s),el('div','',el('small','',t('Слот ','Slot ')+(i+1)),name)));
+ });
  root.append(el('h3','',t('Вооружение класса','Class weapons')),slots);
  const traits=[entry.horse?t('Верховое животное','Mount'):null,entry.camel?t('Верблюд','Camel'):null,entry.banner?t('Знамя','Banner'):null].filter(Boolean);
  if(traits.length)root.append(el('small','bkNote',traits.join('  ·  ')));
@@ -255,7 +270,7 @@ export function characterClasses(data,lang){
    if(card.getAttribute('aria-expanded')==='true'){close();return}
    for(const other of grid.children)other.setAttribute('aria-expanded',String(card===other));
    const b=button('↑  '+t('К списку классов','Back to classes'),close);
-   detail.replaceChildren(b,details(entry,book,tr,byId.get(entry.id),entry===current));
+   detail.replaceChildren(b,details(entry,book,tr,byId.get(entry.id),entry===current,snapshot.world||book.profile));
    b.focus({preventScroll:true});detail.scrollIntoView?.({block:'start'});
   }
   for(const entry of book.entries){

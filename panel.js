@@ -1,7 +1,7 @@
-import {characterClasses} from './classes.js?v=classes1';
-import {squadPlanner} from './retinue.js?v=retinue-branches3';
-import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=release29';
-import {tracePanel,temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=release29';
+import {characterClasses} from './classes.js?v=taom4';
+import {squadPlanner} from './retinue.js?v=taom4';
+import {wardrobe,dress,clearDraft,publicItems,describeItem,rewardPreview} from './wardrobe.js?v=calculator1';
+import {tracePanel,temporary,sync,design,lookup,watch,cachedPanel,rememberPanel,fittingSnapshot} from './auth.js?v=calculator1';
 const $=q=>document.querySelector(q);
 const root=$('#dashboard');
 let lang='ru',session=0,user=null,state={},busy=false,page=0,error='',cooldown=0;
@@ -651,14 +651,23 @@ function character(d){
  battle.append(node('h3','',t('Боевой путь','Campaign')),pair(t('Сражения','Battles'),num(d.stats.Battles??0)),pair(t('Победы в турнирах','Tournament wins'),num(d.stats.TotalTournamentFinalWins??0)),pair(t('Полевая свита','Field squad'),num(d.retinue)),pair(t('Осадная свита','Siege squad'),num(d.reserve)));
  records.append(role,battle);
  const parts=[records];
- if(state.profile==='TAOM'&&user?.uid&&d.heroId&&typeof d.siegeEnabled==='boolean'
-    &&Number.isInteger(d.retinue)&&Number.isInteger(d.reserve)){
-  parts.push(squadPlanner(d,[user.uid,state.profile,state.scope,d.heroId],{node,withKids,button,t,num}));
- }
  parts.push(characterClasses(d,lang));
  return parts;
 }
 let fittingRequest,renderedRoom;
+let calculator=false;
+function retinueCalculator(d){
+ const body=node('div','pageBody retinueCalculator');
+ const profile=state.profile||state.active||requestedSlot;
+ if(profile&&profile!=='TAOM'){
+  body.append(node('p','note',t('Калькулятор пока доступен только в TAOM. Выбери профиль TAOM.','The calculator is currently available for TAOM. Select your TAOM profile.')));
+ }else if(!d||!user?.uid||!d.heroId||typeof d.siegeEnabled!=='boolean'||!Number.isInteger(d.retinue)||!Number.isInteger(d.reserve)){
+  body.append(node('p','note',t('Для расчёта нужен снимок героя TAOM с данными о свите.','A TAOM hero snapshot with retinue data is required.')));
+ }else{
+  body.append(node('p','squadIdentity',d.hero+' · '+profile),squadPlanner(d,[user.uid,state.profile,state.scope,d.heroId],{node,withKids,button,t,num}));
+ }
+ return body;
+}
 function roomKey(d){
  return JSON.stringify([lang,state.profile,state.scope,d?.heroId,d?.hero,d?.fitting]);
 }
@@ -724,7 +733,7 @@ function view(openTab,outfit){
  const keep=!outfit&&page>=4&&out.querySelector('.fittingRoom iframe')&&renderedRoom===roomKey(state.data);
  if(!keep){fittingRequest?.abort();out.replaceChildren()}
  const d=state.data;
- if(d){
+ if(d&&!calculator){
  const heading=withKids('div','identity',node('small','',state.profile+'  /  '+d.role),node('h2','',d.hero),
    node('span','',[d.title,d.clan,d.kingdom].filter(Boolean).join('  ·  ')));
  const right=withKids('div','assets',pair(t('Уровень класса','Class level'),num(d.level)),pair(t('Золото','Gold'),num(d.gold)));
@@ -733,6 +742,7 @@ function view(openTab,outfit){
  if(keep){out.querySelector('.hero')?.replaceWith(banner);return}
  out.append(banner);
  }
+ if(calculator){out.append(retinueCalculator(d));return}
  const tabs=node('div','tabs');
  const body=node('div','pageBody');
  const sections=[character,hero=>hero?describe(hero):empty(t('Статистика пока не загружена.','No statistics loaded yet.')),hero=>hero?awards(hero):empty(t('Достижения пока не загружены.','No achievements loaded yet.')),collections];
@@ -831,7 +841,7 @@ function display(render=true){
  updateButton();if(render&&(state.data||!reading&&!readError))view();
 }
 function routeValue(key,value){
- const url=new URL(location);if(url.searchParams.get('page')!=='cabinet')return;
+ const url=new URL(location);if(!['cabinet','retinue'].includes(url.searchParams.get('page')))return;
  if(value!=null)url.searchParams.set(key,String(value));else url.searchParams.delete(key);
  if(url.href!==location.href)history.replaceState(null,'',url);
 }
@@ -993,7 +1003,8 @@ async function load(op,chosen='',initial,once=false){
  }finally{if(stamp===session){channel?.stop();channel=null;busy=false;pickId=null;display();tracePanel(op,correlation,error||state.status,started);awaitHost()}}
 }
 export function localize(value){lang=value;if(visitor)renderVisit();else display()}
-export function connect(account,expired){
+export function connect(account,expired,openCalculator=false){
+ calculator=openCalculator;
  fittingRequest?.abort();
  clearTimeout(discoveryTimer);renderedRoom=null;
  ++readToken;reading=false;readError=false;

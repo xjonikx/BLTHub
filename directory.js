@@ -1,5 +1,5 @@
-import {sync,hubCall,profileURL} from './auth.js?v=release29';
-import {renderCatalog} from './classes.js?v=classes1';
+import {sync,hubCall,profileURL} from './auth.js?v=calculator1';
+import {renderCatalog} from './classes.js?v=taom4';
 import {soon} from './guide.js?v=release19a';
 const $=q=>document.querySelector(q);
 function el(tag,cls='',text){
@@ -142,6 +142,11 @@ export async function directory(tab,lang,title,expire,fresh=false){
  head.append(el('h2','',title));
  page.append(head,body);host.replaceChildren(page);
  $('.library a[href$="='+tab+'"]')?.setAttribute('aria-current','page');
+ if(tab==='troops'||tab==='items'){
+  try{const atlas=await import('./catalog.js?v=taom4');if(token===run)await atlas.renderAtlas(body,tab,lang)}
+  catch{body.textContent=t('Не удалось загрузить каталог.','Catalog unavailable.')}
+  return;
+ }
  if(tab==='classes')return renderCatalog(body,lang);
  if(tab==='players')return roster(body,token,t,expire);
  if(tab!=='leaders'){body.append(el('p','empty',soon[lang]));return}

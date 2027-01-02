@@ -1,9 +1,9 @@
-import {connect,localize,visit,refreshView} from './panel.js?v=retinue-branches3';
-import * as auth from './auth.js?v=release29';
+import {connect,localize,visit,refreshView} from './panel.js?v=taom4';
+import * as auth from './auth.js?v=calculator1';
 const $ = s => document.querySelector(s);
 const each = (s,f) => document.querySelectorAll(s).forEach(f);
 const words = {
-  ru:{incomplete:'Соединение с BLT Hub прервалось. Повтори запрос в этой вкладке.',share:'Поделиться профилем',copied:'Ссылка скопирована',diagnostics:'Диагностика связи',guide:'Гайды',classes:'Классы',perks:'Калькулятор перков',leaders:'Лидерборды',population:'Героев в кампании',
+  ru:{incomplete:'Соединение с BLT Hub прервалось. Повтори запрос в этой вкладке.',share:'Поделиться профилем',copied:'Ссылка скопирована',diagnostics:'Диагностика связи',guide:'Гайды',classes:'Классы',troops:'Войска',items:'Предметы',perks:'Калькулятор перков',retinue:'Калькулятор свиты',leaders:'Лидерборды',population:'Героев в кампании',
     title:'BLT Hub · Mount & Blade II: Bannerlord', about:'О проекте', privacy:'Конфиденциальность',
     language:'Язык', motto:'Твой путь. Твоя история.', login:'Войти через Twitch',
     connected:'Вы вошли через Twitch', logout:'Выйти', players:'Игроки',cabinet:'Кабинет',enter:'В кабинет',
@@ -23,7 +23,7 @@ const words = {
     unconfigured:'Вход через Twitch пока недоступен.',
     revoke:'Выход выполнен на устройстве. Twitch не подтвердил отзыв токена.'
   },
-  en:{incomplete:'BLT Hub did not respond. Retry in this tab.',share:'Share profile',copied:'Link copied',diagnostics:'Connection diagnostics',guide:'Guides',classes:'Classes',perks:'Perk calculator',leaders:'Leaderboards',population:'Campaign heroes',
+  en:{incomplete:'BLT Hub did not respond. Retry in this tab.',share:'Share profile',copied:'Link copied',diagnostics:'Connection diagnostics',guide:'Guides',classes:'Classes',troops:'Troops',items:'Items',perks:'Perk calculator',retinue:'Retinue calculator',leaders:'Leaderboards',population:'Campaign heroes',
     title:'BLT Hub · Mount & Blade II: Bannerlord',about:'About',privacy:'Privacy',language:'Language',
     motto:'Your path. Your story.', login:'Sign in with Twitch',connected:'Signed in with Twitch',
     logout:'Sign out',players:'Players',cabinet:'Dashboard',enter:'My dashboard',close:'Close',
@@ -51,7 +51,7 @@ function setting(key,value) {
   } catch { return null; }
 }
 let lang = setting('lang') || (navigator.language.startsWith('ru')?'ru':'en');
-import {directory,population,invalidate} from './directory.js?v=classes1';
+import {directory,population,invalidate} from './directory.js?v=taom4';
 const search=new URLSearchParams(auth.requestedSearch());
 const legacy=location.pathname.match(/^\/BLTHub\/@([a-z0-9_]{1,25})\/?$/i);
 const route=legacy?.[1]||(/^[a-z0-9_]{1,25}$/i.test(search.get('profile')||'')?search.get('profile'):null);
@@ -62,7 +62,7 @@ if(legacy){
  history.replaceState(null,'',url);
 }
 const tab=route?null:search.get('page');
-const browse=['guide','classes','leaders'].includes(tab);
+const browse=['guide','classes','troops','items','leaders'].includes(tab);
 let account, message = '';
 const modal = $('dialog');
 function status(key='') {
@@ -72,8 +72,13 @@ function status(key='') {
 function translate(value) {
   lang = value === 'ru' ? 'ru' : 'en';
   document.documentElement.lang = lang;
-  document.title = words[lang].title;
-  each('[data-text]',n=>n.textContent=words[lang][n.dataset.text]);
+  document.title = (retinue?words[lang].retinue+' · ':'')+words[lang].title;
+  if(retinue){
+    $('h1').textContent=words[lang].retinue;
+    document.body.classList.add('retinuePage');
+    $('.motto').textContent=lang==='ru'?'Подбери состав для поля и осады. Войди через Twitch, чтобы загрузить своего героя.':'Plan your field and siege squads. Sign in with Twitch to load your hero.';
+  }
+  each('[data-text]',n=>{if(!retinue||n.dataset.text!=='motto')n.textContent=words[lang][n.dataset.text]});
   each('[data-label]',n=>n.setAttribute('aria-label',words[lang][n.dataset.label]));
   each('[data-lang]',n=>n.setAttribute('aria-pressed',String(n.dataset.lang===lang)));
   $('#perks').title=lang==='ru'?'Откроется в новой вкладке':'Opens in a new tab';
@@ -95,11 +100,11 @@ modal.onclick=e=>{
   if(e.target===modal&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))modal.close();
 };
 const login=$('#login'),avatar=$('#avatar');
-const cabinet=tab==='cabinet',players=tab==='players',restricted=cabinet||players;
+const cabinet=tab==='cabinet',retinue=tab==='retinue',players=tab==='players',restricted=cabinet||players||retinue;
 function navigation(active){
  $('.library [data-text=players]').hidden=!active;
  $('.library [data-text=cabinet]').hidden=!active;
- if(cabinet)$('.library [data-text=cabinet]').setAttribute('aria-current','page');
+ if(cabinet||retinue)document.querySelector('.library [data-text='+tab+']').setAttribute('aria-current','page');
 }
 function expire(){
  auth.forget();
@@ -129,7 +134,7 @@ function resetUsage(user){
 function make(tag,text,cls){
  const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el
 }
-const sections={home:'Главная',profile:'Профили',leaders:'Лидерборды',cabinet:'Кабинет',players:'Игроки',guide:'Гайды',classes:'Классы',perks:'Калькулятор перков'};
+const sections={home:'Главная',profile:'Профили',leaders:'Лидерборды',cabinet:'Кабинет',players:'Игроки',guide:'Гайды',classes:'Классы',troops:'Войска',items:'Предметы',perks:'Калькулятор перков',retinue:'Калькулятор свиты'};
 const events19={create:'Вход через Twitch',sync:'Запрос синхронизации',equip:'Применение оформления',pick:'Выбор рамки',publish:'Публикация баннера',hide:'Снятие баннера'};
 function showUsage(){
  if(!summaryRows)return;
@@ -219,7 +224,7 @@ function profile(user){
  login.disabled=!auth.configured&&!user;
  if(user)$('.population').href='/BLTHub/?page=players';
  else $('.population').removeAttribute('href');
- if(cabinet)connect(user,expire);
+ if(cabinet||retinue)connect(user,expire,retinue);
  if(players){
   if(user)directory(tab,lang,words[lang][tab],expire);
   else{$('#visitor').hidden=true;$('#visitor').replaceChildren()}
@@ -265,6 +270,10 @@ window.addEventListener('pageshow',e=>{
  if(browse||route)navigation(auth.saved());
  else auth.reconcile()
 });
+if(retinue||['guide','classes','items','troops'].includes(tab)){
+ document.body.classList.add('hubLibrary');
+ const scene=$('.scene');scene.src='/BLTHub/assets/march.png';scene.hidden=false;
+}
 translate(lang);
 if(browse||route){
  document.body.classList.add('signed','browsing');
@@ -286,7 +295,7 @@ document.body.classList.remove('starting');
 auth.completeView();
 auth.loginVisible();
 if(cabinet||route||tab==='leaders'||players||!browse)auth.followChanges(()=>{
- if(cabinet){if(account)refreshView()}
+ if(cabinet||retinue){if(account)refreshView()}
  else if(route)visit(route);
  else if(tab==='leaders'||players&&account){
   if(players&&document.activeElement?.matches('input'))return;

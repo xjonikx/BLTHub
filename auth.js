@@ -123,6 +123,7 @@ function pageName(){
  const params=new URLSearchParams(requestedSearch());
  if(/^\/BLTHub\/@/.test(location.pathname)||params.has('profile'))return 'profile';
  const section=params.get('page');
+ if(section==='retinue')return 'cabinet';
  return ['cabinet','leaders','players','guide','classes'].includes(section)?section:'home'
 }
 let firstPage=true;
@@ -444,7 +445,7 @@ function pendingAuth(){
  try{return JSON.parse(sessionStorage.getItem(PENDING))}catch{return null}
 }
 function returnRoute(pending){
- return /^\?page=(cabinet|players)(&|$)/.test(pending?.route||'')?pending.route:'';
+ return /^\?page=(cabinet|players|retinue)(&|$)/.test(pending?.route||'')?pending.route:'';
 }
 export function requestedSearch(){
  return returning?returnRoute(pendingAuth()):location.search;

@@ -29,11 +29,29 @@ export function squadPlanner(d,identity,{node,withKids,button,t,num}){
   copy.setAttribute('aria-label',t('Копировать ','Copy ')+text);
   return withKids('div','squadCommand',code,copy);
  }
+ if(d.squadPlan?.book){
+  const box=node('div','catalogRoster');
+  const start=async()=>{
+   box.replaceChildren(node('p','note',t('Загружаю каталог TAOM…','Loading TAOM troops…')));
+   try{
+    const [{rosterBook,rosterPage},{loadBook,icon}]=await Promise.all([import('./roster.js?v=taom4'),import('./catalog.js?v=taom4')]);
+    const [troops,items]=await Promise.all([loadBook('troops','taom'),loadBook('items','taom')]);
+    const units=await rosterBook(troops,d.squadPlan.book.terms);
+    box.replaceChildren(rosterPage(d,identity,units,items,{node,withKids,button,t,num,commandRow,icon}));
+   }catch(e){
+    const stale=e.message==='catalog revision';
+    box.replaceChildren(node('p','squadAlert',stale?
+     t('Каталог войск отличается от версии кампании. Обнови снимок. Если ошибка останется, ведущему нужно обновить справочник TAOM.','Catalog mismatch. Refresh the snapshot or ask the host to update the TAOM catalog.'):
+     t('Не удалось загрузить состав и каталог TAOM.','Could not load the TAOM roster and catalog.')),button(t('Повторить','Retry'),start));
+   }
+  };
+  start();return box;
+ }
  if(supportedPlan(d))return campaignPlanner(d,JSON.stringify(identity),{node,withKids,button,t,num},commandRow);
- if(Object.hasOwn(d,'squadPlan'))return node('p','note',t('Обнови снимок героя для конструктора свиты.','Refresh the hero snapshot to use the retinue planner.'));
+ if(Object.hasOwn(d,'squadPlan'))return node('p','note',t('Обнови снимок героя для калькулятора свиты.','Refresh the hero snapshot to use the retinue calculator.'));
  const key='blt.retinue.v1.'+JSON.stringify(identity);
- const panel=node('details','record squadPlanner');
- const summary=node('summary','',t('Команды свиты · старый снимок','Retinue chat commands · old snapshot'));
+ const panel=node('section','record squadPlanner');
+ const summary=node('h2','',t('Команды свиты · старый снимок','Retinue chat commands · old snapshot'));
  const field=button(t('Полевая','Field'),()=>{show(false);store()});
  const siege=button(t('Осадная','Siege'),()=>{show(true);store()});
  const tabs=withKids('div','squadModes',field,siege);
@@ -41,8 +59,8 @@ export function squadPlanner(d,identity,{node,withKids,button,t,num}){
  const status=node('p','note');
  status.setAttribute('role','status');
  panel.append(summary,node('p','squadAlert',t(
-  'В снимке нет цен и рангов. Синхронизируй героя для конструктора. Здесь каждая команда покупает бойцов отдельно, пока хватает золота и мест.',
-  'No prices or ranks in this snapshot. Sync your hero for the planner. Each command here buys separately, subject to gold and capacity.')),tabs,content,status);
+  'В снимке нет цен и рангов. Синхронизируй героя для калькулятора. Здесь каждая команда покупает бойцов отдельно, пока хватает золота и мест.',
+  'No prices or ranks in this snapshot. Sync your hero for the calculator. Each command here buys separately, subject to gold and capacity.')),tabs,content,status);
  let saved,local=true;
  try{saved=JSON.parse(localStorage.getItem(key))}catch{local=false}
  const plans=[0,1].map(s=>roles.map((_,i)=>{
@@ -50,10 +68,9 @@ export function squadPlanner(d,identity,{node,withKids,button,t,num}){
   return valid(value)?value:0;
  }));
  let selected=saved?.siege===true;
- panel.open=saved?.open===true;
  function store(){
   try{
-   localStorage.setItem(key,JSON.stringify({plans,siege:selected,open:panel.open}));
+   localStorage.setItem(key,JSON.stringify({plans,siege:selected}));
    local=true;
   }catch{local=false}
   announce();
@@ -65,7 +82,6 @@ export function squadPlanner(d,identity,{node,withKids,button,t,num}){
    t('Хранилище недоступно. Черновик действует до обновления страницы.',
      'Storage unavailable. This draft lasts until the page reloads.');
  }
- panel.ontoggle=store;
  function show(isSiege){
   selected=isSiege;
   field.setAttribute('aria-pressed',String(!selected));
@@ -247,7 +263,7 @@ function rosterModel(d,saved){
 function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
  const p=d.squadPlan;
  const gold=n=>num(n)+' '+t('зол.','gold');
- const panel=node('details','record squadPlanner squadLive');
+ const panel=node('section','squadPlanner squadLive');
  const storageKey='blt.retinue.v2.'+key;
  let saved,local=true;
  try{saved=JSON.parse(localStorage.getItem(storageKey))}catch{local=false}
@@ -255,10 +271,17 @@ function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
  let reviewRanks=cleared||saved?.reviewRanks===true;
  let review=saved?.revision===p.revision&&typeof saved?.review==='string'?saved.review:'';
  let g=saved?.siege===true?1:0;
- panel.open=saved?.open===true;
  const status=node('p','note');
  const tabLabels=[t('Полевая','Field'),t('Осадная','Siege')];
- const tabs=tabLabels.map((label,i)=>button(label,()=>{g=i;show();save()}));
+ const tabs=tabLabels.map((label,i)=>button(label,()=>{if(g!==i){g=i;show();save()}}));
+ const nav=node('aside','squadNav');
+ const checkout=node('aside','squadCheckout');
+ const shortcuts=node('div','squadShortcuts');
+ let section=0;
+ const focusRole=current.map((row,k)=>Math.max(0,roles.findIndex((_,i)=>targets[k][i]>row[i]||p.offers[i])));
+ const focusSlot=[0,0];
+ const sectionTabs=[t('Найм','Hire'),t('Улучшения','Upgrades'),t('Команды','Commands')].map((name,i)=>
+  button(name,()=>{section=i;show()}));
  const body=node('div','squadBody');
  const bill=node('div','squadBill');
  bill.setAttribute('aria-live','polite');
@@ -267,7 +290,6 @@ function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
   targets.forEach(row=>row.fill(0));
   steps.fill(0);batches.fill(0);splits.fill(null);mode.separate=null;reviewRanks=false;review='';show();save();
  });
- panel.append(node('summary','',t('Конструктор свиты','Retinue planner')+' · '+t('Поле','Field')+' '+owned[0]+'/'+p.limits[0]+' · '+t('Осада','Siege')+' '+owned[1]+'/'+p.limits[1]));
  if(Array.isArray(p.saved)&&p.saved.length===2&&p.saved.every(row=>Array.isArray(row)&&row.length===roles.length&&row.every(valid))){
   const restore=button(t('Взять последний состав из игры','Use last applied roster'),()=>{
    reviewRanks=false;steps.fill(0);batches.fill(0);splits.fill(null);
@@ -290,23 +312,23 @@ function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
    review=unmatched.length?t('Подбери пополнение вручную для следующих групп — ','Choose replacements manually for ')+unmatched.join(', '):'';
    show();save();
   });
-  panel.append(restore,node('p','note',t('Заполнит план после потерь. Недоступные типы и изменённый состав требуют ручного выбора. Лишних бойцов никто не уволит.',
-   'Plan replacements after losses. Unavailable types or changed rosters require manual selection. No troops will be dismissed.')));
+  restore.title=t('Подготовить пополнение после потерь для обоих составов','Plan replacements for both squads');
+  shortcuts.append(restore);
  }
- panel.append(withKids('div','squadModes',...tabs),body,bill,actions,reset,status);
+ const squadTabs=withKids('div','squadModes',...tabs);
+ const tasks=withKids('div','squadModes squadTasks',...sectionTabs);
+ checkout.append(bill,actions,reset,status);
+ panel.append(squadTabs,tasks,nav,body,checkout);
  function note(){
-  status.textContent=local?t('Цели хранятся на этом устройстве. После потерь обнови данные и скопируй новую команду.',
-   'Targets are saved on this device. After losses, use a fresh command from the updated plan.'):
-   t('Хранилище недоступно. Изменения действуют до обновления страницы.','Storage unavailable. Changes last until the page reloads.');
+  status.textContent=local?'':t('Черновик доступен до обновления страницы.','Draft available until page reload.');
  }
  function save(){
   try{
-   localStorage.setItem(storageKey,JSON.stringify({revision:p.revision,open:panel.open,siege:!!g,targets,steps,batches,splits,separate:mode.separate,reviewRanks,review}));
+   localStorage.setItem(storageKey,JSON.stringify({revision:p.revision,siege:!!g,targets,steps,batches,splits,separate:mode.separate,reviewRanks,review}));
    local=true;
   }catch{local=false}
   note();
  }
- panel.ontoggle=save;
  const roleName=k=>{const role=roles[roleKeys.indexOf(k)];return role?t(role[1],role[2]):t('Боец','Fighter')};
  const rank=u=>'T'+u.rank+(u.elite?' ★':'');
  function pathFor(id,slot,batch){
@@ -335,7 +357,7 @@ function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
     highlight();save();renderBill();
    },'squadStep'):node('div','squadStep');
    const fee=isNew?gold(p.offers[batch%roles.length].cost+cost):index?gold(cost):t('Сейчас','Current');
-   card.append(node('small','',t('Шаг ','Step ')+depth+' · '+rank(troop)),node('span','',troop.name),node('b','',fee));
+   card.append(node('small','',rank(troop)),node('span','',troop.name),node('b','',fee));
    if(clickable){
     choices.push(card);
     if(isNew)controls.push(()=>{card.disabled=targets[g][batch%roles.length]<=current[g][batch%roles.length]});
@@ -350,7 +372,7 @@ function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
  }
  const hints={
   siege:t('Для отдельной осадной свиты добавь хотя бы одного бойца.','Add at least one fighter to enable a dedicated siege squad.'),
-  empty:t('Добавь бойцов или выбери улучшение.','Add troops or choose an upgrade.'),
+  empty:t('Добавь бойца кнопкой «+» или выбери улучшение.','Use + to hire or pick an upgrade.'),
   slots:t('План превышает лимит. Уменьши количество бойцов.','Plan exceeds capacity. Reduce recruitment.'),
   gold:t('Для всего плана не хватает золота.','Not enough gold for the entire plan.'),
   offer:t('В плане есть недоступная роль или слишком большое количество. Уменьши цель.','A role is unavailable or the count is too high. Reduce the target.'),
@@ -380,7 +402,7 @@ function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
    }
   }
   if(q.separate!==d.siegeEnabled)rows.push(node('li','',q.separate?t('Осада · отдельная свита','Siege · dedicated squad'):t('Осада · полевая пешком','Siege · field squad on foot')));
-  return withKids('div','squadReview',node('b','',t('Изменения в игре','Changes in game')),withKids('ul','',...rows));
+  return withKids('div','squadReview',withKids('ul','',...rows));
  }
  function renderBill(){
   const q=quote();
@@ -390,14 +412,17 @@ function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
    tab.textContent=tabLabels[i]+' · '+owned[i]+'/'+p.limits[i]+(q.sizes[i]?' +'+q.sizes[i]:'');
   });
   for(const control of controls)control(taken,q);
-  bill.replaceChildren(node('strong','',t('Оба состава','Both squads')),
-   node('span','',t('Найм','Recruitment')+' · '+num(q.sizes[0]+q.sizes[1])+' / '+(q.error==='offer'?'—':gold(q.hire))),
-   node('span','',t('Улучшения','Upgrades')+' · '+num(q.selected)+' / '+gold(q.upgrade)));
+  const priceRow=(label,value,cls='')=>withKids('div','squadPrice '+cls,node('span','',label),node('b','',value));
+  bill.replaceChildren(node('h3','',t('Оба состава','Both squads')),priceRow(t('В кошельке','Balance'),gold(d.gold)));
+  if(q.sizes.some(Boolean))bill.append(priceRow(t('Найм','Hires')+' × '+num(q.sizes[0]+q.sizes[1]),q.error==='offer'?'—':gold(q.hire)));
+  if(q.selected)bill.append(priceRow(t('Повышения','Promotions')+' × '+num(q.selected),gold(q.upgrade)));
   if(q.error!=='offer'){
-   bill.append(node('b','',t('Итого','Total')+' · '+gold(q.total)),
-    node('span','',(q.total>d.gold?t('Не хватает','Short by'):t('Останется','Remaining'))+' · '+gold(Math.abs(d.gold-q.total))));
+   bill.append(priceRow(t('Итого','Total'),gold(q.total),'squadDue'));
+   if(q.total)bill.append(priceRow(q.total>d.gold?t('Не хватает','Short by'):t('Останется','Remaining'),gold(Math.abs(d.gold-q.total))));
   }
+  reset.hidden=q.error==='empty'&&!review&&!reviewRanks&&!targets.some(row=>row.some(Boolean))&&mode.separate===null;
   actions.replaceChildren();
+  if(review)actions.append(node('p','squadAlert',review));
   if(reviewRanks&&!q.error){
    actions.append(node('p','squadAlert',t(
     'Состав или цены изменились. Количество сохранилось, прежние ступени сброшены. Проверь ранги в обеих группах.',
@@ -417,50 +442,58 @@ function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
   }
   else{
    actions.append(summaryOfChanges(q));
-   if(review)actions.append(node('p','squadAlert',review));
    if(q.sizes[1]||q.separate!==d.siegeEnabled)actions.append(node('p','note',q.separate?
     t('В осады пойдёт отдельная свита.','The dedicated siege squad will deploy.'):
     t('В осады пойдёт полевая свита пешком. Осадный состав сохранится.','The field squad will deploy on foot. The siege roster stays intact.')));
-   actions.append(commandRow(q.line),node('p','note',t(
-    'Одна команда в чат для обоих составов. Игра проверит цену и места. Никто не будет уволен.',
-    'Send once in chat for both squads. The game checks prices and slots. No troops will be dismissed.')));
+   actions.append(commandRow(q.line),node('p','note',t('Отправь одну команду в чат Twitch.','Send one command in Twitch chat.')));
   }
  }
  function show(){
   controls=[];
+  sectionTabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(section===i)));
   const capacity=node('p','note');
   controls.push((taken,q)=>{
-   capacity.textContent=t('Свободно после найма','Free after hiring')+' · '+Math.max(0,p.limits[g]-taken)+' / '+p.limits[g]+' · '+
-    (q.separate?t('В осадах отдельный состав','Dedicated siege squad'):t('В осадах полевая свита пешком','Field squad on foot in sieges'));
+   capacity.textContent=t('Свободно мест','Slots left')+' · '+Math.max(0,p.limits[g]-taken)+' / '+p.limits[g];
   });
   const selected=node('div','squadMembers');
   const first=g?d.retinue:0;
-  for(let i=0;i<owned[g];i++){
+  const members=[],picks=[],offers=[],options=[];
+  function select(index){
+   const upgrading=section===1;
+   (upgrading?focusSlot:focusRole)[g]=index;
+   (upgrading?members:offers).forEach((el,i)=>el.hidden=i!==index);
+   (upgrading?picks:options).forEach((el,i)=>el.setAttribute('aria-pressed',String(i===index)));
+  }
+  nav.replaceChildren(capacity);
+  body.replaceChildren();
+  if(section===1)for(let i=0;i<owned[g];i++){
    const slot=first+i,id=p.slots[slot];
+   const row=node('section','squadMember');
+   const title=button('',()=>select(i),'squadPick');
+   members.push(row);picks.push(title);
+   selected.append(title);body.append(row);
    if(id<0){
-    selected.append(node('p','note','#'+(i+1)+' · '+t('Нет данных о бойце','Troop unavailable')));
+    title.textContent='#'+(i+1);row.append(node('p','note',t('Нет данных о бойце','Troop unavailable')));
     continue;
    }
    const path=p.routes[id],troop=p.units[path[0][0]];
-   const row=node('details','squadMember');
-   const title=node('summary','');
    controls.push(()=>{
     const target=p.units[path[steps[slot]][0]];
-    title.textContent='#'+(i+1)+' · '+rank(troop)+' '+troop.name+' · '+roleName(troop.role)+
-     (steps[slot]?' → '+rank(target)+' '+target.name:'');
+    title.textContent=(i+1)+'. '+rank(troop)+' '+troop.name+(steps[slot]?' → '+rank(target)+' '+target.name:'');
    });
-   row.open=steps[slot]>0;
-   row.append(title,pathFor(id,slot));
-   if(path.length===1)row.append(node('p','note',t('Доступных улучшений нет.','No upgrades available.')));
-   selected.append(row);
+   row.append(node('small','squadEyebrow',roleName(troop.role)),node('h3','',troop.name));
+   if(path.length>1)row.append(node('p','note',t('Цена за весь путь от текущего ранга.','Price covers all steps from the current rank.')),pathFor(id,slot));
+   else row.append(node('p','note',t('Доступных улучшений нет.','No upgrades available.')));
   }
   const recruits=node('div','squadRoles');
-  roles.forEach(([,ru,en],i)=>{
+  if(section===0)roles.forEach(([,ru,en],i)=>{
    const name=t(ru,en),offer=p.offers[i],have=current[g][i],batch=g*roles.length+i;
    const tile=node('div','squadOffer');
-   const label=node('b','',name);
+   const label=button(name,()=>select(i),'squadPick');
+   options.push(label);
    const count=node('output','');
    const change=by=>{
+    select(i);
     const next=Math.max(have,targets[g][i])+by;
     targets[g][i]=next>have?next:0;
     if(splits[batch]){
@@ -488,10 +521,11 @@ function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
    });
    tile.append(withKids('div','squadRole',label,withKids('div','squadCount',less,count,more)));
    if(offer){
-    const line=node('summary','');
+    const line=node('p','note');
     const path=routes[offer.path];
     const shared=pathFor(offer.path,null,batch);
-    const branch=withKids('details','squadPreview',line,shared);
+    const branch=withKids('section','squadPreview',node('small','squadEyebrow',t('Новые бойцы','Recruits')),node('h3','',name),line,shared);
+    offers.push(branch);body.append(branch);
     const individual=node('div','squadIndividual');
     const split=button('',()=>{
      if(splits[batch]){
@@ -509,7 +543,9 @@ function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
      split.textContent=choices?t('Вернуть общую ветку','Use one branch'):t('Выбрать каждому отдельно','Choose per recruit');
      shared.hidden=!!choices;
      if(!choices){
-      line.textContent=rank(troop)+' '+troop.name+' · '+gold(price);
+      const added=Math.max(0,targets[g][i]-have);
+      line.textContent=added?t('К найму','Hiring')+' × '+added+' · '+rank(troop)+' '+troop.name+' · '+gold(price)+t(' за бойца',' each'):
+       t('Нажми «+» рядом с ролью, чтобы выбрать ранг.','Use + next to the role to choose a rank.');
       if(rendered!==null){individual.replaceChildren();rendered=null}
       return;
      }
@@ -530,11 +566,27 @@ function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
       individual.append(withKids('label','',node('small','','#'+(j+1)),select));
      });
     });
-    tile.append(branch);
-   }else tile.append(node('p','note',t('Найм недоступен','Recruitment unavailable')));
+   }else{
+    const empty=withKids('section','squadPreview',node('h3','',name),node('p','note',t('Найм недоступен','Recruitment unavailable')));
+    offers.push(empty);body.append(empty);
+   }
    recruits.append(tile);
   });
-  body.replaceChildren(capacity);
+  if(section===0){
+   nav.append(recruits,node('p','note',t('Число рядом с ролью включает бойцов в строю.','Counts include current troops.')));
+   select(focusRole[g]);
+  }else if(section===1){
+   nav.append(selected);
+   if(owned[g])select(Math.min(focusSlot[g],owned[g]-1));
+   else body.append(node('p','note',t('В этом составе пока нет бойцов.','No troops in this squad yet.')));
+  }else{
+   nav.append(node('h3','',t('Составы','Rosters')),shortcuts,node('p','note',t('Команды нужно отправлять в чат по одной.','Send these commands one at a time.')));
+   const tools=withKids('div','squadTools',node('h3','',t('Команды чата','Chat commands')),
+    commandRow('!'+p.command+(g?' осада':' инфо')),commandRow('!'+p.command+(g?' осада':'')+' улучшить 1'));
+   if(g&&(d.siegeEnabled||owned[1]))tools.append(commandRow('!'+p.command+' осада '+(d.siegeEnabled?'общая':'отдельно')));
+   body.append(tools);
+  }
+  if(section!==2)nav.append(shortcuts);
   if(g&&p.version>=3){
    const choose=value=>{mode.separate=value;renderBill();save()};
    const field=button(t('Полевая пешком','Field on foot'),()=>choose(false));
@@ -544,7 +596,7 @@ function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
     siege.setAttribute('aria-pressed',String(q.separate));
     siege.disabled=!taken&&!d.siegeEnabled;
    });
-   body.append(node('h3','',t('Кто участвует в осаде','Siege deployment')),withKids('div','squadModes',field,siege));
+   nav.append(node('h4','',t('Кто участвует в осаде','Siege deployment')),withKids('div','squadModes',field,siege));
   }
   if(d.siegeEnabled&&!owned[1]){
    const warning=node('p','squadAlert',t(
@@ -553,17 +605,6 @@ function campaignPlanner(d,key,{node,withKids,button,t,num},commandRow){
    controls.push((_,q)=>{warning.hidden=!!q.sizes[1]||!q.separate});
    body.append(warning);
   }
-  if(review)body.append(node('p','note',review));
-  if(owned[g])body.append(node('h3','',t('В строю','Current troops')),node('p','note',t(
-   'Открой бойца и выбери цель в любой ветке своей роли. Цена включает весь путь от текущего ранга. ★ — элита.',
-   'Open a troop and pick a target in any branch of its role. Prices cover the entire path. ★ indicates elite troops.')),selected);
-  body.append(node('h3','',t('Желаемый состав','Target roster')),node('p','note',t(
-   'Числа включают нанятых бойцов. После «+» нажми на название под ролью и выбери цель. Для нескольких новичков можно задать разные ветки. Цена за одного.',
-   'Counts include current troops. After +, open the troop name below the role to choose a target. Multiple recruits can take different branches. Prices are per fighter.')),recruits);
-  const tools=withKids('details','squadTools',node('summary','',t('Управление через чат','Chat controls')),
-   commandRow('!'+p.command+(g?' осада':' инфо')),commandRow('!'+p.command+(g?' осада':'')+' улучшить 1'));
-  if(g&&(d.siegeEnabled||owned[1]))tools.append(commandRow('!'+p.command+' осада '+(d.siegeEnabled?'общая':'отдельно')));
-  body.append(tools);
   renderBill();note();
  }
  show();
